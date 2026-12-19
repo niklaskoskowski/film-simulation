@@ -1,0 +1,88 @@
+# FilmPhysics
+
+A native iPhone camera and darkroom that **develops** photos on a simulated film emulsion instead of applying a filter. Grain and halation come out of the same physically motivated model: crystals, dye clouds, light reflected from the film base, a negative with an orange mask, and a scan.
+
+Everything runs on the device (Metal). No account, no cloud, no analytics, no tracking.
+
+## Features
+
+- **Camera**: Bayer RAW (DNG) or Apple ProRAW / ProRAW Max capture, HEIF fallback with a clear label. Tap to focus/meter, hold to lock AE/AF, EV dial, manual ISO + shutter mode, Camera Control (exposure bias + zoom) on supported iPhones.
+- **Import** RAW / DNG / ProRAW / JPEG / HEIF from Photos or Files. The original is stored unchanged.
+- **Development queue**: serial and persisted. It shows progress, estimated time, pause/resume/cancel and *Fast develop*. It survives app restarts, pauses in the background and at a critical thermal state, and slows down when the iPhone runs hot.
+- **Light table**: grid with stock/status filters and status badges.
+- **Frame detail**: developed / compare slider / negative view, hold to see the original, EXIF, development time, thermal history, versions.
+- **Exposure & Scan**: push/pull, white balance 2000–7500 K (3200/5500 presets), scan exposure/contrast/black/white point/saturation, back-reflection (remjet) and crystal size. Every change creates a new version; the original stays untouched.
+- **Grain Microscope**: Photo/Grain, pinch and pan up to 1200×, scale bar in µm (36×24 mm film), full-frame minimap, Top/Side/3D/Orbit, All/Red/Green/Blue layers, show negative, show unexposed crystals. Dye clouds are regenerated from the crystal seed and the stored exposure map, so zooming re-renders the structure instead of scaling pixels.
+- **Export**: JPEG (Display P3), 16-bit TIFF (re-rendered with the same seed), original RAW, save to Photos. Developed files carry no location data.
+- **Statistics**: photos, attempts, active development time, time per thermal state, and average full development time per thermal state. Runs that span several thermal states are split proportionally.
+
+## Film stocks
+
+| Stock | Idea |
+|---|---|
+| **Ember 640T** | Tungsten-balanced colour negative without anti-halation backing: warm highlights, red-orange halation, teal shadows. |
+| **Inverse 640T** | Impossible film with inverted wavelength physics: blue light reaches the base, so halation is blue/cyan and the blue record is the bottom layer. |
+| **Nocturne BW** | Panchromatic black-and-white: hard contrast, deep shadows, coarse silver grain. |
+
+Stocks are data (`FilmPhysics/Models/FilmStock.swift`), not UI logic.
+
+## Pipeline
+
+```
+RAW/JPEG ─► 0 linear scene RGB (CIRAWFilter, no boost / tone mapping, fixed 5500 K)
+         ─► 1 spectral approximation: 3×3 sensitivity matrix × stock colour balance × 2^EV
+         ─► 4 halation: over-threshold mask → 3-gaussian PSF → routed into receiving layers
+              (added to the exposure BEFORE development)
+         ─► 3 stochastic development (Metal, 512 px tiles): crystals → dye clouds → density
+         ─► 5 negative: T = 10^-(D + orange mask)
+         ─► 6 scan: measure density, remove mask, white balance/exposure in density units,
+              window + contrast S-curve → Display P3
+```
+
+### Approximations (on purpose)
+
+- **No spectra.** Three channels and a per-stock sensitivity matrix.
+- **Crystals** sit on a stratified grid (n per cell, each with a random position): a cheap layout similar to blue noise. Every crystal gets a log-normal size and a gaussian threshold in log exposure. Bigger crystals are more sensitive.
+- **Development** is a threshold test: a crystal develops if the local log exposure is above its threshold. Because the thresholds are gaussian, the expected density follows `Dmin + range·Φ((logE − speed)/σ)`, with σ chosen from the stock's gamma. The H&D curve therefore comes out of the stochastic field; there is no lookup table.
+- **Dye clouds** are gaussians and their densities add (Beer–Lambert). The pixel footprint, together with a 5 µm scanner-lens PSF, is applied analytically per cloud. This models optics; it is not extra blur.
+- **Halation** is a sum of three gaussians (≈70/180/420 µm) computed at quarter resolution. Because it re-exposes the emulsion, it produces real density and grain.
+- **Orange mask**: perfect masking is assumed. The scanner subtracts the base density measured on unexposed film.
+- **Microscope** regenerates crystals from the seed and tests them against the saved exposure map (≤1024 px, Float16), so no particle data is stored.
+- **Resume**: an interrupted job restarts from the first tile. Halation and decoding are cheap, and tile results are not persisted.
+
+The model is designed so that later versions can add finer simulation (size classes, development diffusion, separate latent image/bleach/fix stages) without a rewrite.
+
+## Project layout
+
+```
+FilmPhysics/
+  App/          app entry, importer, debug launch hooks
+  Camera/       AVFoundation service + SwiftUI camera model/preview
+  Pipeline/     Metal shaders, developer (tiling, halation, scan, export), source loader
+  Simulation/   FilmMath (shared CPU reference of the shaders), grain map
+  Models/       FilmStock, FrameRecord, parameters, stats
+  Persistence/  FrameStore (JSON + files), DevelopmentQueue, settings
+  Views/        camera, queue, light table, detail, exposure & scan, microscope, stats, settings
+FilmPhysicsTests/  math + Metal image tests (Swift Testing)
+```
+
+## Build
+
+Requirements: Xcode 26+ (with the Metal toolchain component), iOS 18+, iPhone, and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```bash
+xcodegen generate
+open FilmPhysics.xcodeproj
+```
+
+Set your own `DEVELOPMENT_TEAM` and bundle ID in `project.yml` before signing.
+
+Tests:
+
+```bash
+xcodebuild -project FilmPhysics.xcodeproj -scheme FilmPhysics -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
+```
+
+The tests cover the sensitivity matrix, curve monotonicity and gamma, PSF normalisation and colour routing, seed determinism, exposure → development probability, density vs. the curve, grain in shadows vs. highlights, negative/scan consistency, white balance, queue serialisation and resume. Metal image tests check warm halation for Ember, blue halation for Inverse, no colour in B&W, and reproducibility.
+
+DEBUG launch arguments for automation: `-autoImport <path[,path]> [-stock <id>]` and `-debugMicroscope <top|side|3d|orbit> <zoom> [<x> <y>]`.

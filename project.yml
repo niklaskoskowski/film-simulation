@@ -1,0 +1,59 @@
+name: FilmPhysics
+options:
+  bundleIdPrefix: de.koskowski
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: E7B7LV4G2Y
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  FilmPhysics:
+    type: application
+    platform: iOS
+    sources:
+      - FilmPhysics
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.koskowski.filmphysics
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: FilmPhysics
+        INFOPLIST_KEY_NSCameraUsageDescription: "FilmPhysics uses the camera to capture RAW frames that are developed locally on your iPhone."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "FilmPhysics saves developed frames to your photo library when you choose to."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "FilmPhysics imports photos you pick for local development."
+        INFOPLIST_FILE: Config/Info.plist
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        MTL_FAST_MATH: YES
+  FilmPhysicsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - FilmPhysicsTests
+    dependencies:
+      - target: FilmPhysics
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.koskowski.filmphysics.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/FilmPhysics.app/FilmPhysics"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  FilmPhysics:
+    build:
+      targets:
+        FilmPhysics: all
+        FilmPhysicsTests: [test]
+    test:
+      targets:
+        - FilmPhysicsTests

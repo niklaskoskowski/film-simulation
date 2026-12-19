@@ -1,0 +1,284 @@
+import Foundation
+import simd
+
+/// Row-major 3×3 matrix that is easy to read in data definitions.
+struct Matrix3x3: Codable, Hashable, Sendable {
+    var r0: SIMD3<Float>
+    var r1: SIMD3<Float>
+    var r2: SIMD3<Float>
+
+    init(_ r0: SIMD3<Float>, _ r1: SIMD3<Float>, _ r2: SIMD3<Float>) {
+        self.r0 = r0; self.r1 = r1; self.r2 = r2
+    }
+
+    static let identity = Matrix3x3([1, 0, 0], [0, 1, 0], [0, 0, 1])
+
+    func apply(_ v: SIMD3<Float>) -> SIMD3<Float> {
+        SIMD3(simd_dot(r0, v), simd_dot(r1, v), simd_dot(r2, v))
+    }
+
+    /// Column-major simd matrix as Metal expects it.
+    var simd: simd_float3x3 {
+        simd_float3x3(rows: [r0, r1, r2])
+    }
+}
+
+enum FilmType: String, Codable, Sendable {
+    case color
+    case blackAndWhite
+}
+
+/// Which colour record a layer belongs to. Index doubles as texture channel.
+enum LayerChannel: Int, Codable, Sendable, CaseIterable {
+    case red = 0      // red-sensitive, forms cyan dye
+    case green = 1    // green-sensitive, forms magenta dye
+    case blue = 2     // blue-sensitive, forms yellow dye
+
+    var label: String {
+        switch self {
+        case .red: "Red"
+        case .green: "Green"
+        case .blue: "Blue"
+        }
+    }
+}
+
+/// H&D curve of one layer. The curve is *not* applied as a lookup table:
+/// it parameterises the distribution of crystal thresholds, so the expected
+/// density of the stochastic simulation follows this sigmoid (see FilmMath).
+struct CharacteristicCurve: Codable, Hashable, Sendable {
+    /// Base + fog density.
+    var dMin: Float
+    /// Maximum density reached when every crystal developed.
+    var dMax: Float
+    /// log10 exposure (relative to scene mid-grey) at which half the crystals develop.
+    var speedLogE: Float
+    /// Slope dD/dlogE in the straight-line part.
+    var gamma: Float
+
+    var range: Float { dMax - dMin }
+
+    /// Standard deviation (log10 units) of crystal thresholds that produces `gamma`.
+    /// Slope of range·Φ((x-μ)/σ) at μ is range·φ(0)/σ.
+    var thresholdSigma: Float { range * 0.398_942_3 / gamma }
+}
+
+struct EmulsionLayer: Codable, Hashable, Sendable {
+    var channel: LayerChannel
+    /// Depth of the layer centre below the emulsion surface (µm), and thickness.
+    var depthMicrometers: Float
+    var thicknessMicrometers: Float
+    /// Crystal grid: each cell of this size holds `crystalsPerCell` stratified crystals.
+    var cellMicrometers: Float
+    var crystalsPerCell: Int
+    /// Mean dye-cloud radius (gaussian sigma, µm) and log-normal spread of sizes.
+    var cloudRadiusMicrometers: Float
+    var radiusSpread: Float
+    /// How strongly bigger crystals are more sensitive (log10 E shift per log10 size).
+    var sizeSensitivity: Float
+    var curve: CharacteristicCurve
+    /// Colour of this record in the positive (used by the microscope legend).
+    var dyeDisplayRGB: SIMD3<Float>
+}
+
+struct HalationParameters: Codable, Hashable, Sendable {
+    /// Exposure (relative to mid-grey = 1) above which light reaches the base strongly.
+    var threshold: Float
+    /// 0 = no anti-halation backing (remjet removed), 1 = perfect backing.
+    var remjetFactor: Float
+    /// Fraction of transmitted light reflected back by the base/pressure plate.
+    var backReflection: Float
+    /// Multi-scale PSF: radii (µm, gaussian sigma) and weights (normalised internally).
+    var radiiMicrometers: SIMD3<Float>
+    var radiusWeights: SIMD3<Float>
+    /// Rows = layer receiving the back-exposure (R,G,B layer), columns = source channel.
+    /// Long wavelengths reach the base and reflect more in normal film.
+    var layerWeights: Matrix3x3
+
+    var strength: Float { backReflection * (1 - remjetFactor) }
+}
+
+struct ScanParameters: Codable, Hashable, Sendable {
+    var exposureEV: Float = 0
+    var contrast: Float = 1
+    var blackPoint: Float = 0
+    var whitePoint: Float = 1
+    var saturation: Float = 1
+    var whiteBalanceKelvin: Float = 5500
+}
+
+struct FilmStock: Codable, Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let iso: Int
+    let type: FilmType
+    let summary: String
+    let colorTemperatureKelvin: Float
+    /// Scene linear RGB → exposure per layer (R,G,B layer).
+    let sensitivityMatrix: Matrix3x3
+    let layers: [EmulsionLayer]
+    let halation: HalationParameters
+    /// Transmission of the unexposed base incl. orange mask.
+    let negativeMaskRGB: SIMD3<Float>
+    /// log10 exposure window the scanner maps to black…white.
+    let scanWindowLogE: SIMD2<Float>
+    let scanDefaults: ScanParameters
+    let accentRGB: SIMD3<Float>
+
+    func layer(_ channel: LayerChannel) -> EmulsionLayer {
+        layers.first { $0.channel == channel } ?? layers[0]
+    }
+
+    /// Representative curve (green record, or the single B&W layer).
+    var characteristicCurve: CharacteristicCurve { layer(.green).curve }
+}
+
+// MARK: - Built-in stocks (own names and parameters)
+
+extension FilmStock {
+    static let all: [FilmStock] = [.ember640T, .inverse640T, .nocturneBW]
+
+    static func stock(id: String) -> FilmStock {
+        all.first { $0.id == id } ?? .ember640T
+    }
+
+    /// Tungsten balanced, no anti-halation backing → strong orange-red halation.
+    static let ember640T: FilmStock = {
+        let curveR = CharacteristicCurve(dMin: 0.12, dMax: 2.35, speedLogE: 0.05, gamma: 0.62)
+        let curveG = CharacteristicCurve(dMin: 0.12, dMax: 2.45, speedLogE: 0.0, gamma: 0.64)
+        let curveB = CharacteristicCurve(dMin: 0.14, dMax: 2.40, speedLogE: -0.05, gamma: 0.66)
+        return FilmStock(
+            id: "ember640t",
+            name: "Ember 640T",
+            iso: 640,
+            type: .color,
+            summary: "Tungsten-balanced colour negative without anti-halation backing. Warm, glowing highlights, teal shadows, loose grain.",
+            colorTemperatureKelvin: 3200,
+            sensitivityMatrix: Matrix3x3(
+                [0.92, 0.10, -0.02],
+                [0.06, 0.86, 0.08],
+                [-0.02, 0.12, 0.90]
+            ),
+            layers: [
+                EmulsionLayer(channel: .blue, depthMicrometers: 3, thicknessMicrometers: 4,
+                              cellMicrometers: 6.0, crystalsPerCell: 3, cloudRadiusMicrometers: 3.4,
+                              radiusSpread: 0.30, sizeSensitivity: 0.45, curve: curveB,
+                              dyeDisplayRGB: [0.25, 0.45, 1.0]),
+                EmulsionLayer(channel: .green, depthMicrometers: 9, thicknessMicrometers: 5,
+                              cellMicrometers: 6.5, crystalsPerCell: 3, cloudRadiusMicrometers: 3.9,
+                              radiusSpread: 0.32, sizeSensitivity: 0.45, curve: curveG,
+                              dyeDisplayRGB: [0.25, 1.0, 0.35]),
+                EmulsionLayer(channel: .red, depthMicrometers: 16, thicknessMicrometers: 6,
+                              cellMicrometers: 7.0, crystalsPerCell: 3, cloudRadiusMicrometers: 4.5,
+                              radiusSpread: 0.34, sizeSensitivity: 0.45, curve: curveR,
+                              dyeDisplayRGB: [1.0, 0.25, 0.2]),
+            ],
+            halation: HalationParameters(
+                threshold: 2.2,
+                remjetFactor: 0.0,
+                backReflection: 0.55,
+                radiiMicrometers: [70, 180, 420],
+                radiusWeights: [0.45, 0.35, 0.20],
+                layerWeights: Matrix3x3(
+                    [1.00, 0.30, 0.10],   // red layer gets most of the reflected light
+                    [0.10, 0.08, 0.02],
+                    [0.00, 0.01, 0.01]
+                )
+            ),
+            negativeMaskRGB: [0.86, 0.56, 0.34],
+            scanWindowLogE: [-1.6, 1.9],
+            scanDefaults: ScanParameters(exposureEV: 0, contrast: 1.12, blackPoint: 0.02, whitePoint: 1.0,
+                                         saturation: 1.05, whiteBalanceKelvin: 3200),
+            accentRGB: [0.96, 0.55, 0.22]
+        )
+    }()
+
+    /// Fictional stock with inverted wavelength physics: blue light penetrates
+    /// deepest and reflects, so halation is blue/cyan and the blue record is at the bottom.
+    static let inverse640T: FilmStock = {
+        let curveR = CharacteristicCurve(dMin: 0.14, dMax: 2.35, speedLogE: -0.02, gamma: 0.64)
+        let curveG = CharacteristicCurve(dMin: 0.12, dMax: 2.45, speedLogE: 0.0, gamma: 0.64)
+        let curveB = CharacteristicCurve(dMin: 0.12, dMax: 2.40, speedLogE: 0.06, gamma: 0.62)
+        return FilmStock(
+            id: "inverse640t",
+            name: "Inverse 640T",
+            iso: 640,
+            type: .color,
+            summary: "Impossible film: short wavelengths behave like long ones. Cold city light, blue-cyan halation, swapped scattering.",
+            colorTemperatureKelvin: 3200,
+            sensitivityMatrix: Matrix3x3(
+                [0.84, 0.06, 0.10],
+                [0.04, 0.84, 0.14],
+                [0.10, 0.12, 0.92]
+            ),
+            layers: [
+                EmulsionLayer(channel: .red, depthMicrometers: 3, thicknessMicrometers: 4,
+                              cellMicrometers: 6.0, crystalsPerCell: 3, cloudRadiusMicrometers: 3.4,
+                              radiusSpread: 0.30, sizeSensitivity: 0.45, curve: curveR,
+                              dyeDisplayRGB: [1.0, 0.25, 0.2]),
+                EmulsionLayer(channel: .green, depthMicrometers: 9, thicknessMicrometers: 5,
+                              cellMicrometers: 6.5, crystalsPerCell: 3, cloudRadiusMicrometers: 3.9,
+                              radiusSpread: 0.32, sizeSensitivity: 0.45, curve: curveG,
+                              dyeDisplayRGB: [0.25, 1.0, 0.35]),
+                EmulsionLayer(channel: .blue, depthMicrometers: 16, thicknessMicrometers: 6,
+                              cellMicrometers: 7.0, crystalsPerCell: 3, cloudRadiusMicrometers: 4.5,
+                              radiusSpread: 0.34, sizeSensitivity: 0.45, curve: curveB,
+                              dyeDisplayRGB: [0.25, 0.45, 1.0]),
+            ],
+            halation: HalationParameters(
+                threshold: 2.2,
+                remjetFactor: 0.0,
+                backReflection: 0.55,
+                radiiMicrometers: [70, 180, 420],
+                radiusWeights: [0.45, 0.35, 0.20],
+                layerWeights: Matrix3x3(
+                    [0.02, 0.02, 0.00],
+                    [0.02, 0.10, 0.16],
+                    [0.10, 0.30, 1.00]    // blue layer gets most of the reflected light
+                )
+            ),
+            negativeMaskRGB: [0.80, 0.60, 0.42],
+            scanWindowLogE: [-1.6, 1.9],
+            scanDefaults: ScanParameters(exposureEV: 0, contrast: 1.12, blackPoint: 0.02, whitePoint: 1.0,
+                                         saturation: 1.05, whiteBalanceKelvin: 3200),
+            accentRGB: [0.30, 0.72, 1.0]
+        )
+    }()
+
+    /// Hard black-and-white stock: one panchromatic silver layer, coarse grain.
+    static let nocturneBW: FilmStock = {
+        let curve = CharacteristicCurve(dMin: 0.18, dMax: 2.6, speedLogE: 0.1, gamma: 0.9)
+        return FilmStock(
+            id: "nocturnebw",
+            name: "Nocturne BW",
+            iso: 1600,
+            type: .blackAndWhite,
+            summary: "Panchromatic black-and-white with hard contrast, deep shadows and coarse silver grain.",
+            colorTemperatureKelvin: 5500,
+            sensitivityMatrix: Matrix3x3(
+                [0.30, 0.59, 0.11],
+                [0.30, 0.59, 0.11],
+                [0.30, 0.59, 0.11]
+            ),
+            layers: [
+                EmulsionLayer(channel: .red, depthMicrometers: 7, thicknessMicrometers: 10,
+                              cellMicrometers: 6.0, crystalsPerCell: 3, cloudRadiusMicrometers: 4.2,
+                              radiusSpread: 0.42, sizeSensitivity: 0.55, curve: curve,
+                              dyeDisplayRGB: [0.92, 0.92, 0.95]),
+            ],
+            halation: HalationParameters(
+                threshold: 2.6,
+                remjetFactor: 0.55,
+                backReflection: 0.45,
+                radiiMicrometers: [60, 150, 360],
+                radiusWeights: [0.5, 0.35, 0.15],
+                layerWeights: Matrix3x3([0.6, 0.3, 0.1], [0, 0, 0], [0, 0, 0])
+            ),
+            negativeMaskRGB: [0.90, 0.90, 0.88],
+            scanWindowLogE: [-1.4, 1.6],
+            scanDefaults: ScanParameters(exposureEV: 0, contrast: 1.3, blackPoint: 0.04, whitePoint: 0.98,
+                                         saturation: 0, whiteBalanceKelvin: 5500),
+            accentRGB: [0.85, 0.85, 0.88]
+        )
+    }()
+}
