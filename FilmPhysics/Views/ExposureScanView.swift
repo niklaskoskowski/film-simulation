@@ -79,8 +79,8 @@ struct ExposureScanView: View {
                     }
                 }
             }
-            .onAppear { preview.request(source: store.originalURL(frame), parameters: params) }
-            .onChange(of: params) { _, p in preview.request(source: store.originalURL(frame), parameters: p) }
+            .onAppear { preview.request(source: store.originalURL(frame), parameters: params, cropZoom: frame.cropZoom ?? 1) }
+            .onChange(of: params) { _, p in preview.request(source: store.originalURL(frame), parameters: p, cropZoom: frame.cropZoom ?? 1) }
             .sheet(item: $savedRecipe) { r in
                 RecipeEditorView(recipe: r, isNew: true)
             }

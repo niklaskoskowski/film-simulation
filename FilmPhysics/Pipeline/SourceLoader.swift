@@ -29,7 +29,11 @@ enum SourceLoader {
     ///     shade turns blue, tungsten orange). 1 = a correction filter on the lens that fully matches
     ///     the light measured by the camera to the film's balance. In between = a partial filter.
     ///   - filmKelvin: colour temperature the film is balanced for.
-    static func linearImage(url: URL, maxLongEdge: Int, lightAdaptation: Float = 0, filmKelvin: Float = 5500) throws -> CIImage {
+    ///   - cropZoom: centre crop of the source (> 1 for frames shot with digital zoom in Bayer RAW,
+    ///     which iOS only records unzoomed).
+    static func linearImage(url: URL, maxLongEdge: Int, lightAdaptation: Float = 0, filmKelvin: Float = 5500,
+                            cropZoom: Float = 1) throws -> CIImage {
+        let zoom = CGFloat(max(1, cropZoom))
         var image: CIImage?
         if isRAW(url: url), let raw = CIRAWFilter(imageURL: url) {
             // Keep the decode as close to sensor-linear as Core Image allows:
@@ -43,7 +47,7 @@ enum SourceLoader {
             raw.neutralTemperature = wb.kelvin
             raw.neutralTint = wb.tint
             let native = raw.nativeSize
-            let longEdge = max(native.width, native.height)
+            let longEdge = max(native.width, native.height) / zoom
             if longEdge > CGFloat(maxLongEdge) {
                 raw.scaleFactor = Float(CGFloat(maxLongEdge) / longEdge)
             }
@@ -52,6 +56,11 @@ enum SourceLoader {
             image = ci
         }
         guard var img = image else { throw SourceLoaderError.unreadable(url.lastPathComponent) }
+        if zoom > 1.001 {
+            let e = img.extent
+            let w = e.width / zoom, h = e.height / zoom
+            img = img.cropped(to: CGRect(x: e.midX - w / 2, y: e.midY - h / 2, width: w, height: h))
+        }
 
         let longEdge = max(img.extent.width, img.extent.height)
         if longEdge > CGFloat(maxLongEdge) + 1 {

@@ -15,11 +15,11 @@ final class LookPreview {
 
     nonisolated static let longEdge = 900
 
-    func request(source: URL?, parameters: DevelopmentParameters) {
+    func request(source: URL?, parameters: DevelopmentParameters, cropZoom: Float = 1) {
         guard let source, let dev = FilmDeveloper.shared else { return }
         var p = parameters
         p.seed = 0x5EED  // fixed crystals so only the look changes
-        let key = "\(source.lastPathComponent)-\(p.hashValue)"
+        let key = "\(source.lastPathComponent)-\(p.hashValue)-\(cropZoom)"
         guard key != lastKey else { return }
         lastKey = key
         task?.cancel()
@@ -31,14 +31,14 @@ final class LookPreview {
             let src: URL
             let filmK = FilmStock.stock(id: p.filmStockID).colorTemperatureKelvin
             let adaptation = p.lightAdaptation
-            let proxyKey = "\(source.path)|\(adaptation)|\(filmK)"
+            let proxyKey = "\(source.path)|\(adaptation)|\(filmK)|\(cropZoom)"
             if let proxy, proxy.key == proxyKey {
                 src = proxy.exr
             } else {
                 let exr = FileManager.default.temporaryDirectory.appendingPathComponent("look-proxy-\(UUID().uuidString).exr")
                 let ok = await Task.detached(priority: .userInitiated) {
                     (try? dev.makePreviewProxy(source: source, longEdge: Self.longEdge, lightAdaptation: adaptation,
-                                               filmKelvin: filmK, to: exr)) != nil
+                                               filmKelvin: filmK, cropZoom: cropZoom, to: exr)) != nil
                 }.value
                 if ok {
                     if let old = proxy { try? FileManager.default.removeItem(at: old.exr) }

@@ -57,6 +57,20 @@ struct CameraView: View {
         .task {
             camera.startOrientationUpdates()
             await camera.configure(rawMode: settings.rawMode)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-debugCaptureTest") {
+                for z: Float in [1, 2, 0.5, 4, 8] {
+                    camera.selectLens(z)
+                    try? await Task.sleep(for: .seconds(2.5))
+                    print("CAPTURETEST zoom", z, "readout", camera.readout.zoom, "-> capturing")
+                    camera.capture { photo in
+                        print("CAPTURETEST zoom", z, "ok raw:", photo.isRAW, "bytes:", photo.data.count)
+                    }
+                    try? await Task.sleep(for: .seconds(5))
+                }
+                print("CAPTURETEST done")
+            }
+            #endif
         }
         .onChange(of: settings.rawMode) { _, mode in Task { await camera.configure(rawMode: mode) } }
         .onChange(of: route) { _, r in
@@ -397,7 +411,8 @@ struct CameraView: View {
             let type: SourceType = photo.isRAW ? .cameraRAW : .cameraProcessed
             do {
                 try store.addFrame(data: photo.data, fileExtension: photo.fileExtension, sourceType: type,
-                                   stock: look.stock, parameters: look.parameters.reseeded())
+                                   stock: look.stock, parameters: look.parameters.reseeded(),
+                                   cropZoom: photo.cropZoom)
                 queue.poke()
                 if !photo.isRAW { show("No RAW on this camera · HEIF fallback") }
             } catch {

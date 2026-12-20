@@ -359,15 +359,16 @@ struct FrameDetailView: View {
         let devURL = version.flatMap { store.developedURL($0) }
         let negURL = version.flatMap { store.negativeURL($0) }
         let origURL = store.originalURL(f)
+        let crop = f.cropZoom ?? 1
         let result = await Task.detached(priority: .userInitiated) {
-            (Self.load(devURL), Self.load(origURL), Self.load(negURL))
+            (Self.load(devURL), Self.load(origURL, crop: crop), Self.load(negURL))
         }.value
         developedImage = result.0
         originalImage = result.1
         negativeImage = result.2
     }
 
-    nonisolated private static func load(_ url: URL?, maxPixel: Int = 2400) -> UIImage? {
+    nonisolated private static func load(_ url: URL?, maxPixel: Int = 2400, crop: Float = 1) -> UIImage? {
         guard let url, FileManager.default.fileExists(atPath: url.path),
               let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let opts: [CFString: Any] = [
@@ -375,7 +376,13 @@ struct FrameDetailView: View {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixel,
         ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        guard var cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        if crop > 1.001 {
+            // Same centre crop the development applies (digital zoom at capture).
+            let w = CGFloat(cg.width) / CGFloat(crop), h = CGFloat(cg.height) / CGFloat(crop)
+            let r = CGRect(x: (CGFloat(cg.width) - w) / 2, y: (CGFloat(cg.height) - h) / 2, width: w, height: h).integral
+            if let c = cg.cropping(to: r) { cg = c }
+        }
         return UIImage(cgImage: cg)
     }
 
@@ -434,7 +441,8 @@ struct FrameDetailView: View {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let out = dir.appendingPathComponent(exportBaseName + ".tiff")
         let req = DevelopRequest(sourceURL: store.originalURL(f), stock: v.stock, parameters: v.parameters,
-                                 longEdge: v.developedLongEdge ?? settings.developLongEdge, outputTIFF: out)
+                                 longEdge: v.developedLongEdge ?? settings.developLongEdge, outputTIFF: out,
+                                 cropZoom: f.cropZoom ?? 1)
         let control = DevelopControl(isFast: true, onProgress: { _, _ in }, onThermalTick: { _, _ in })
         do {
             _ = try await Task.detached { try await dev.develop(req, control: control) }.value

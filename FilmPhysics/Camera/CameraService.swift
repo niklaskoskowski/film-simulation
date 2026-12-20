@@ -6,6 +6,8 @@ struct CapturedPhoto: Sendable {
     var data: Data
     var isRAW: Bool
     var fileExtension: String
+    /// Digital zoom that was active; the file itself is unzoomed (Bayer RAW requires zoom 1.0).
+    var cropZoom: Float = 1
 }
 
 struct CameraReadout: Sendable, Equatable {
@@ -31,7 +33,7 @@ final class CameraService: NSObject, @unchecked Sendable {
     private let sessionQueue = DispatchQueue(label: "camera.session")
     private let photoOutput = AVCapturePhotoOutput()
     private var device: AVCaptureDevice?
-    private var pending: [Int64: (CapturedPhoto?) -> Void] = [:]
+    private var pending: [Int64: (completion: (CapturedPhoto?) -> Void, crop: Float)] = [:]
     private let pendingLock = NSLock()
 
     private(set) var rawFormat: OSType?
@@ -218,7 +220,7 @@ final class CameraService: NSObject, @unchecked Sendable {
             device = lens.device
             physicalStop = lens.stop
             zoomMultiplier = lens.stop
-            rawFormat = photoOutput.availableRawPhotoPixelFormatTypes.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
+            validateOutput(for: lens.device)
         } else if let old = device, let input = try? AVCaptureDeviceInput(device: old), session.canAddInput(input) {
             session.addInput(input)
         }
@@ -344,17 +346,39 @@ final class CameraService: NSObject, @unchecked Sendable {
 
     // MARK: Capture
 
+    /// Keeps the photo output consistent with the current camera. Every value must be one
+    /// the active format supports, or capturePhoto(with:) throws an Objective-C exception
+    /// (that crashed the app after switching lenses in Bayer mode).
+    private func validateOutput(for d: AVCaptureDevice) {
+        let dims = d.activeFormat.supportedMaxPhotoDimensions.sorted { $0.width * $0.height < $1.width * $1.height }
+        let current = photoOutput.maxPhotoDimensions
+        if !dims.contains(where: { $0.width == current.width && $0.height == current.height }) {
+            let wanted = rawMode == .proRAWMax ? dims.last : (dims.last { $0.width * $0.height <= 13_000_000 } ?? dims.first)
+            if let wanted { photoOutput.maxPhotoDimensions = wanted }
+        }
+        let formats = photoOutput.availableRawPhotoPixelFormatTypes
+        if let raw = rawFormat, formats.contains(raw) { return }
+        if photoOutput.isAppleProRAWEnabled {
+            rawFormat = formats.first { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }
+            isProRAW = rawFormat != nil
+        } else {
+            rawFormat = formats.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
+            isProRAW = false
+        }
+    }
+
     /// - Parameter rotationAngle: how the phone is held (0/90/180/270, AVFoundation convention),
     ///   written into the file's orientation so landscape shots come out upright.
     func capture(rotationAngle: CGFloat, completion: @escaping @Sendable (CapturedPhoto?) -> Void) {
         sessionQueue.async {
+            if let d = self.device { self.validateOutput(for: d) }
             if let c = self.photoOutput.connection(with: .video), c.isVideoRotationAngleSupported(rotationAngle) {
                 c.videoRotationAngle = rotationAngle
             }
             let settings: AVCapturePhotoSettings
             if let raw = self.rawFormat {
                 settings = AVCapturePhotoSettings(rawPixelFormatType: raw)
-                if self.isProRAW { settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions }
+                settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
             } else if self.photoOutput.availablePhotoCodecTypes.contains(.hevc) {
                 settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
                 settings.photoQualityPrioritization = .quality
@@ -362,8 +386,25 @@ final class CameraService: NSObject, @unchecked Sendable {
                 settings = AVCapturePhotoSettings()
             }
             settings.flashMode = .off
-            self.pendingLock.withLock { self.pending[settings.uniqueID] = completion }
-            self.photoOutput.capturePhoto(with: settings, delegate: self)
+            // iOS refuses Bayer RAW unless videoZoomFactor == 1.0 (it throws and the app crashed).
+            // Shoot the full sensor and record the zoom; development crops the centre.
+            var crop: Float = 1
+            if self.rawFormat != nil, !self.isProRAW, let d = self.device, d.videoZoomFactor != 1,
+               (try? d.lockForConfiguration()) != nil {
+                crop = Float(d.videoZoomFactor)
+                d.cancelVideoZoomRamp()
+                d.videoZoomFactor = 1
+                d.unlockForConfiguration()
+            }
+            self.pendingLock.withLock { self.pending[settings.uniqueID] = (completion, crop) }
+            // After un-zooming, let the pipeline settle on the full sensor before capturing.
+            if crop > 1 {
+                self.sessionQueue.asyncAfter(deadline: .now() + 0.2) {
+                    self.photoOutput.capturePhoto(with: settings, delegate: self)
+                }
+            } else {
+                self.photoOutput.capturePhoto(with: settings, delegate: self)
+            }
         }
     }
 }
@@ -371,13 +412,25 @@ final class CameraService: NSObject, @unchecked Sendable {
 extension CameraService: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let id = photo.resolvedSettings.uniqueID
-        let completion = pendingLock.withLock { pending.removeValue(forKey: id) }
+        let entry = pendingLock.withLock { pending.removeValue(forKey: id) }
+        // Back to the framed zoom only once the photo is complete (long tele exposures).
+        if let crop = entry?.crop, crop > 1 {
+            sessionQueue.async {
+                guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
+                d.videoZoomFactor = min(CGFloat(crop), d.maxAvailableVideoZoomFactor)
+                d.unlockForConfiguration()
+            }
+        }
         guard error == nil, let data = photo.fileDataRepresentation() else {
-            completion?(nil)
+            #if DEBUG
+            print("CAPTURE error:", error.map { "\($0)" } ?? "no data", "raw:", photo.isRawPhoto)
+            #endif
+            entry?.completion(nil)
             return
         }
         let isRAW = photo.isRawPhoto
-        completion?(CapturedPhoto(data: data, isRAW: isRAW, fileExtension: isRAW ? "dng" : "heic"))
+        entry?.completion(CapturedPhoto(data: data, isRAW: isRAW, fileExtension: isRAW ? "dng" : "heic",
+                                        cropZoom: isRAW ? entry?.crop ?? 1 : 1))
     }
 }
 

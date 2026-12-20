@@ -336,4 +336,22 @@ struct StockToneTests {
         #expect(noise(.vivant50R) < noise(.studio160N))
         #expect(noise(.studio160N) < noise(.avenue400))
     }
+
+    /// Frames shot with digital zoom in Bayer RAW are stored unzoomed; development crops the centre.
+    @Test func cropZoomCropsTheCentre() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("crop-\(UUID().uuidString).png")
+        let ctx = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(gray: 0.5, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let full = try SourceLoader.linearImage(url: url, maxLongEdge: 4000)
+        let cropped = try SourceLoader.linearImage(url: url, maxLongEdge: 4000, cropZoom: 2)
+        #expect(full.extent.width == 400 && full.extent.height == 300)
+        #expect(cropped.extent.width == 200 && cropped.extent.height == 150)
+    }
 }
+

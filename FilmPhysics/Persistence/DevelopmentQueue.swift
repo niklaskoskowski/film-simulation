@@ -227,7 +227,8 @@ final class DevelopmentQueue {
                 outputJPEG: store.developed.appendingPathComponent(base + ".jpg"),
                 outputNegative: store.negatives.appendingPathComponent(base + "-neg.jpg"),
                 outputGrainData: store.grainData.appendingPathComponent(base + ".bin"),
-                outputThumbnail: store.developedThumbnailURL(current)
+                outputThumbnail: store.developedThumbnailURL(current),
+                cropZoom: job.frame.cropZoom ?? 1
             )
             let passCount = Double(passes.count), idx = Double(passIndex)
             let ctl = DevelopControl(

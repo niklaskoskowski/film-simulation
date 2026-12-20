@@ -88,12 +88,18 @@ final class FrameStore {
 
     @discardableResult
     func addFrame(data: Data, fileExtension: String, sourceType: SourceType, stock: FilmStock,
-                  parameters: DevelopmentParameters? = nil, fast: Bool = false) throws -> FrameRecord {
+                  parameters: DevelopmentParameters? = nil, fast: Bool = false, cropZoom: Float = 1) throws -> FrameRecord {
         let id = UUID()
         let originalName = "\(id.uuidString).\(fileExtension)"
         try data.write(to: originals.appendingPathComponent(originalName), options: .atomic)
-        return try registerFrame(id: id, originalName: originalName, sourceType: sourceType,
-                                 stock: stock, parameters: parameters, fast: fast)
+        var record = try registerFrame(id: id, originalName: originalName, sourceType: sourceType,
+                                       stock: stock, parameters: parameters, fast: fast)
+        if cropZoom > 1.001, let i = frames.firstIndex(where: { $0.id == id }) {
+            frames[i].cropZoom = cropZoom
+            record.cropZoom = cropZoom
+            save()
+        }
+        return record
     }
 
     private func registerFrame(id: UUID, originalName: String, sourceType: SourceType, stock: FilmStock,

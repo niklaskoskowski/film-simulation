@@ -173,6 +173,8 @@ struct FrameRecord: Identifiable, Codable, Hashable, Sendable {
     var filmStockID: String
     var versions: [DevelopmentVersion]
     var exif: EXIFSummary?
+    /// Digital zoom at capture, applied as a centre crop when developing (nil = none).
+    var cropZoom: Float? = nil
 
     var latestVersion: DevelopmentVersion? { versions.last }
     var latestFinished: DevelopmentVersion? { versions.last { $0.status == .finished } }

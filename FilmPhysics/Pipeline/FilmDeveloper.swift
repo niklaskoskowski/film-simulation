@@ -14,6 +14,8 @@ struct DevelopRequest: Sendable {
     var outputNegative: URL?
     var outputGrainData: URL?
     var outputThumbnail: URL?
+    /// Centre crop of the source (digital zoom recorded at capture).
+    var cropZoom: Float = 1
 }
 
 struct DevelopResult: Sendable {
@@ -155,7 +157,8 @@ final class FilmDeveloper: @unchecked Sendable {
         try await checkpoint()
         let linear = try SourceLoader.linearImage(url: req.sourceURL, maxLongEdge: req.longEdge,
                                                   lightAdaptation: params.lightAdaptation,
-                                                  filmKelvin: stock.colorTemperatureKelvin)
+                                                  filmKelvin: stock.colorTemperatureKelvin,
+                                                  cropZoom: req.cropZoom)
         let width = Int(linear.extent.width), height = Int(linear.extent.height)
         let longEdge = max(width, height)
         let umPerPx = FilmFormat.micrometersPerPixel(longEdgePixels: longEdge)
@@ -292,9 +295,11 @@ final class FilmDeveloper: @unchecked Sendable {
     /// Synchronous helper for tests: runs the pipeline on a CIImage already in linear space.
     /// Decodes a source once into a small scene-linear EXR, so look previews do not
     /// decode the full RAW for every change.
-    func makePreviewProxy(source: URL, longEdge: Int, lightAdaptation: Float, filmKelvin: Float, to url: URL) throws {
+    func makePreviewProxy(source: URL, longEdge: Int, lightAdaptation: Float, filmKelvin: Float,
+                          cropZoom: Float = 1, to url: URL) throws {
         let linear = try SourceLoader.linearImage(url: source, maxLongEdge: longEdge,
-                                                  lightAdaptation: lightAdaptation, filmKelvin: filmKelvin)
+                                                  lightAdaptation: lightAdaptation, filmKelvin: filmKelvin,
+                                                  cropZoom: cropZoom)
         try ciContext.writeOpenEXRRepresentation(of: linear, to: url, options: [:])
     }
 

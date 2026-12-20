@@ -190,8 +190,8 @@ struct RecipeEditorView: View {
                     .disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .onAppear { preview.request(source: source, parameters: recipe.parameters) }
-            .onChange(of: recipe.parameters) { _, p in preview.request(source: source, parameters: p) }
+            .onAppear { preview.request(source: source, parameters: recipe.parameters, cropZoom: store.frames.first?.cropZoom ?? 1) }
+            .onChange(of: recipe.parameters) { _, p in preview.request(source: source, parameters: p, cropZoom: store.frames.first?.cropZoom ?? 1) }
             .confirmationDialog("Delete the recipe \"\(recipe.name)\"? Frames developed with it keep their look.",
                                 isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete recipe", role: .destructive) {
