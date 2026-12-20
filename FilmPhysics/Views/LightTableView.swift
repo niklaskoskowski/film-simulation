@@ -42,13 +42,13 @@ struct LightTableView: View {
                         Spacer()
                     } else {
                         ScrollView {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 8)], spacing: 8) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 2)], spacing: 2) {
                                 ForEach(filtered) { f in
                                     NavigationLink(value: f.id) { FrameCell(frame: f) }
                                         .buttonStyle(.plain)
                                 }
                             }
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 2)
                             .padding(.bottom, 24)
                         }
                     }
@@ -74,7 +74,7 @@ struct LightTableView: View {
                 ForEach(FilmStock.all) { s in
                     chip(s.name, selected: stockFilter == s.id) { stockFilter = s.id }
                 }
-                Rectangle().fill(Theme.stroke).frame(width: 1, height: 20)
+                Rectangle().fill(Theme.stroke).frame(width: 0.5, height: 20)
                 ForEach(StatusFilter.allCases) { f in
                     chip(f.rawValue, selected: statusFilter == f) { statusFilter = f }
                 }
@@ -87,10 +87,10 @@ struct LightTableView: View {
         Button(action: action) {
             Text(title.uppercased())
                 .font(Theme.mono(10, weight: .bold))
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Capsule().fill(selected ? Theme.amber : Theme.panelHi))
-                .overlay(Capsule().strokeBorder(Theme.stroke))
-                .foregroundStyle(selected ? .black : Theme.text)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Theme.text : Color.clear))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(selected ? Color.clear : Theme.stroke, lineWidth: 1))
+                .foregroundStyle(selected ? Color.black : Theme.label)
         }
         .buttonStyle(.plain)
     }
@@ -112,26 +112,25 @@ struct FrameCell: View {
                         .opacity(frame.status == .finished ? 1 : 0.45)
                 }
             }
-            .overlay {
-                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
-            }
             .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 3) {
-                    StatusBadge(status: frame.status)
+                HStack(spacing: 4) {
+                    if frame.status != .finished { StatusBadge(status: frame.status) }
                     Text(frame.stock.name.uppercased())
                         .font(Theme.mono(8, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .padding(.horizontal, 4).padding(.vertical, 2)
+                        .background(Color.black.opacity(0.65))
                 }
-                .padding(6)
+                .padding(4)
             }
             .overlay(alignment: .top) {
                 if frame.status == .developing, queue.activeFrameID == frame.id {
                     ProgressView(value: queue.progress)
-                        .tint(Theme.amber)
+                        .tint(Theme.accent)
                         .padding(6)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.stroke))
+            .clipped()
     }
 }

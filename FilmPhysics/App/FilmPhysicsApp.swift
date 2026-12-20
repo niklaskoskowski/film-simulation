@@ -5,6 +5,7 @@ struct FilmPhysicsApp: App {
     @State private var settings: AppSettings
     @State private var store: FrameStore
     @State private var queue: DevelopmentQueue
+    @State private var recipes = RecipeStore()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -21,11 +22,12 @@ struct FilmPhysicsApp: App {
                 .environment(settings)
                 .environment(store)
                 .environment(queue)
+                .environment(recipes)
                 .preferredColorScheme(.dark)
-                .tint(Theme.amber)
+                .tint(Theme.accent)
                 .onAppear {
                     queue.start()
-                    DebugHooks.run(store: store, queue: queue, settings: settings)
+                    DebugHooks.run(store: store, queue: queue, settings: settings, recipes: recipes)
                 }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -51,7 +53,7 @@ enum DebugHooks {
     }()
 
     @MainActor
-    static func run(store: FrameStore, queue: DevelopmentQueue, settings: AppSettings) {
+    static func run(store: FrameStore, queue: DevelopmentQueue, settings: AppSettings, recipes: RecipeStore) {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-autoImport"), i + 1 < args.count {
@@ -59,8 +61,16 @@ enum DebugHooks {
             let stockID = args.firstIndex(of: "-stock").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
             for path in paths {
                 let url = URL(fileURLWithPath: path)
-                let stock = stockID.map(FilmStock.stock(id:)) ?? settings.defaultStock
-                try? Importer.importFile(url: url, store: store, settings: settings, stock: stock)
+                var look = settings.currentLook(recipes)
+                if let id = stockID {
+                    let stock = FilmStock.stock(id: id)
+                    look = Look(stock: stock, parameters: settings.parameters(for: stock))
+                }
+                if let r = args.firstIndex(of: "-recipe").flatMap({ $0 + 1 < args.count ? args[$0 + 1] : nil }),
+                   let recipe = recipes.recipes.first(where: { $0.name == r }) {
+                    look = Look(stock: recipe.stock, parameters: recipe.parameters, recipeName: recipe.name)
+                }
+                try? Importer.importFile(url: url, store: store, look: look)
             }
             queue.poke()
         }

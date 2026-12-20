@@ -22,10 +22,10 @@ struct StatsView: View {
                         ForEach(ThermalLevel.allCases, id: \.self) { level in
                             let s = store.stats.secondsPerLevel[level] ?? 0
                             HStack {
-                                Circle().fill(Theme.thermalColor(level)).frame(width: 8, height: 8)
+                                Rectangle().fill(Theme.thermalColor(level)).frame(width: 6, height: 6)
                                 Text(level.label).font(.system(size: 14)).foregroundStyle(Theme.text).frame(width: 70, alignment: .leading)
                                 GeometryReader { g in
-                                    Capsule().fill(Theme.thermalColor(level).opacity(0.8))
+                                    Rectangle().fill(Theme.thermalColor(level))
                                         .frame(width: max(2, g.size.width * s / total))
                                 }
                                 .frame(height: 8)

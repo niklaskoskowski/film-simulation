@@ -32,20 +32,20 @@ enum Importer {
     static let fileTypes: [UTType] = [.rawImage, .image, .jpeg, .heic, .png, .tiff]
 
     @discardableResult
-    static func importFile(url: URL, store: FrameStore, settings: AppSettings, stock: FilmStock) throws -> FrameRecord {
+    static func importFile(url: URL, store: FrameStore, look: Look) throws -> FrameRecord {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let type: SourceType = SourceLoader.isRAW(url: url) ? .importedRAW : .importedJPEG
-        return try store.addFrame(copying: url, sourceType: type, stock: stock,
-                                  parameters: settings.parameters(for: stock))
+        return try store.addFrame(copying: url, sourceType: type, stock: look.stock,
+                                  parameters: look.parameters.reseeded())
     }
 
-    static func importPicked(_ items: [PhotosPickerItem], store: FrameStore, settings: AppSettings,
-                             queue: DevelopmentQueue, stock: FilmStock) async -> Int {
+    static func importPicked(_ items: [PhotosPickerItem], store: FrameStore,
+                             queue: DevelopmentQueue, look: Look) async -> Int {
         var count = 0
         for item in items {
             if let file = try? await item.loadTransferable(type: PickedImageFile.self) {
-                if (try? importFile(url: file.url, store: store, settings: settings, stock: stock)) != nil {
+                if (try? importFile(url: file.url, store: store, look: look)) != nil {
                     count += 1
                 }
                 try? FileManager.default.removeItem(at: file.url)

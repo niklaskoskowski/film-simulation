@@ -136,7 +136,7 @@ final class FilmDeveloper: @unchecked Sendable {
     func develop(_ req: DevelopRequest, control: DevelopControl) async throws -> DevelopResult {
         let stock = req.stock
         let params = req.parameters
-        let mono = stock.type == .blackAndWhite
+        let mono = stock.isMono
         var lastTick = Date()
         func tickThermal() {
             let now = Date()
@@ -168,7 +168,8 @@ final class FilmDeveloper: @unchecked Sendable {
         let balance = mono ? SIMD3<Float>(repeating: 1) : FilmMath.stockBalanceGains(stockKelvin: stock.colorTemperatureKelvin)
         var eu = ExposeUniforms(matrix: stock.sensitivityMatrix.simd,
                                 gains: balance,
-                                exposureScale: pow(2, params.exposureEV) / 0.18,
+                                // Rated at ISO·2^push: the emulsion gets that much less light.
+                                exposureScale: pow(2, params.exposureEV - params.pushStops) / 0.18,
                                 mono: mono ? 1 : 0)
         try await runCompute { enc in
             enc.setComputePipelineState(self.exposePSO)
@@ -188,7 +189,7 @@ final class FilmDeveloper: @unchecked Sendable {
 
         // Stage 3 — stochastic development, tile by tile.
         let densityTex = exposureTex // reuse
-        let layers = stock.layers.prefix(3).map { LayerModel(layer: $0, grainScale: params.grainScale, seed: params.seed) }
+        let layers = stock.layerModels(params)
         var gpuLayers: [LayerGPU] = layers.map(LayerGPU.init)
         while gpuLayers.count < 3 { gpuLayers.append(.empty) }
         // Each pixel integrates the film through the scanner optics: pixel box (≈ gaussian σ 0.42 px)
@@ -271,6 +272,13 @@ final class FilmDeveloper: @unchecked Sendable {
     }
 
     /// Synchronous helper for tests: runs the pipeline on a CIImage already in linear space.
+    /// Decodes a source once into a small scene-linear EXR, so look previews do not
+    /// decode the full RAW for every change.
+    func makePreviewProxy(source: URL, longEdge: Int, to url: URL) throws {
+        let linear = try SourceLoader.linearImage(url: source, maxLongEdge: longEdge)
+        try ciContext.writeOpenEXRRepresentation(of: linear, to: url, options: [:])
+    }
+
     func developForTest(linear: CIImage, stock: FilmStock, parameters: DevelopmentParameters) async throws -> [SIMD4<Float>] {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".exr")
         try ciContext.writeOpenEXRRepresentation(of: linear, to: tmp, options: [:])

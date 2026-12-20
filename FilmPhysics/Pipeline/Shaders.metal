@@ -37,6 +37,7 @@ struct LayerGPU {
     float range;           // full-development density
     float meanMu;          // r²-weighted mean threshold (log10 E)
     float meanSigma;       // spread of that threshold incl. size sensitivity
+    uint reversal;         // 1 = dye forms at crystals the first developer left
 };
 
 struct DevelopUniforms {
@@ -59,6 +60,9 @@ struct ScanUniforms {
     float whitePoint;
     float saturation;
     uint mono;
+    uint reversal;
+    float viewRange;
+    float silver;
 };
 
 // ---------------------------------------------------------------------------
@@ -192,7 +196,8 @@ inline float layerDensity(float2 p, constant LayerGPU &L, float pixelSigma, floa
                 float threshold = L.mu + L.sigma * gaussf(u5, u6) - L.sizeShift * log10(sizeFactor) * 2.0;
                 float2 tp = pos / umPerPixel;
                 float e = exposure.sample(s, tp)[L.channel];
-                if (log10(max(e, 1e-6)) < threshold) continue;
+                bool developed = log10(max(e, 1e-6)) >= threshold;
+                if (developed == (L.reversal != 0)) continue;
                 d += L.amplitude * (r * r / s2) * exp(-dist2 / (2.0 * s2));
             }
         }
@@ -200,7 +205,8 @@ inline float layerDensity(float2 p, constant LayerGPU &L, float pixelSigma, floa
     // One rendered sheet stands for `sheets` independent ones: keep the exact
     // expected density and scale only the fluctuation by 1/sqrt(sheets).
     float logEp = log10(max(exposure.sample(s, p / umPerPixel)[L.channel], 1e-6));
-    float mean = L.range * normcdf((logEp - L.meanMu) / L.meanSigma);
+    float pdev = normcdf((logEp - L.meanMu) / L.meanSigma);
+    float mean = L.range * (L.reversal != 0 ? 1.0 - pdev : pdev);
     return L.dMin + mean + L.fluctuation * (d - mean);
 }
 
@@ -232,20 +238,27 @@ kernel void scanKernel(texture2d<float, access::read> density [[texture(0)]],
                        uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= positive.get_width() || gid.y >= positive.get_height()) return;
     float3 D = density.read(gid).rgb;
-    // Negative: transmission through dyes plus the orange mask / base.
+    // Bleach bypass: developed silver stays in the film as neutral density.
+    float silverD = u.silver * dot(max(D - u.densityLow, 0.0), float3(1.0 / 3.0));
+    D += silverD;
+    // Film: transmission through dyes (+ silver) plus the orange mask / base.
     float3 T = pow(10.0, -(D + u.maskDensity));
     negative.write(float4(T, 1.0), gid);
 
     // Scanner measures density and removes the mask (measured on unexposed base).
     float3 Dm = -log10(max(T, 1e-6)) - u.maskDensity + u.densityShift;
-    float3 t = (Dm - u.densityLow) / max(u.densityHigh - u.densityLow, 1e-3);
+    // Reversal film runs the other way (high > low density), so keep the sign.
+    float3 den = u.densityHigh - u.densityLow;
+    den = copysign(max(abs(den), 1e-3), den);
+    float3 t = (Dm - u.densityLow) / den;
     t = (t - u.blackPoint) / max(u.whitePoint - u.blackPoint, 1e-3);
     t = clamp(t, 0.0, 1.0);
     // Contrast as a symmetric, monotone S-curve.
     float3 tc = pow(t, u.contrast);
     float3 ti = pow(1.0 - t, u.contrast);
     t = tc / max(tc + ti, 1e-6);
-    float3 lin = pow(t, 2.2);
+    // Negative: printed/scanned tone. Slide: the transmitted light is the image.
+    float3 lin = u.reversal != 0 ? pow(10.0, (t - 1.0) * u.viewRange) : pow(t, 2.2);
     if (u.mono != 0) lin = float3(lin.x);
     float lum = dot(lin, float3(0.2126, 0.7152, 0.0722));
     lin = max(lum + (lin - lum) * u.saturation, 0.0);

@@ -15,47 +15,64 @@ struct CameraView: View {
     @State private var showFileImporter = false
     @State private var toast: String?
 
-    private var stock: FilmStock { settings.defaultStock }
+    @Environment(RecipeStore.self) private var recipes
+    @State private var showFilmMenu = false
+    @State private var filmMenuOnRecipes = true
+
+    private var look: Look { settings.currentLook(recipes) }
+    private var recipeSlot: Int? {
+        recipes.recipes.firstIndex { $0.id == settings.activeRecipeID }.map { $0 + 1 }
+    }
 
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            VStack(spacing: 10) {
+            VStack(spacing: 0) {
                 topBar
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
                 viewfinder
-                readoutPanel
+                Spacer(minLength: 8)
                 dialPanel
+                    .padding(.horizontal, 14)
+                Spacer(minLength: 8)
                 bottomBar
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 8)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
 
             if let toast {
-                Text(toast)
-                    .font(Theme.mono(12, weight: .semibold))
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(Theme.panelHi))
-                    .overlay(Capsule().strokeBorder(Theme.stroke))
+                Text(toast.uppercased())
+                    .font(Theme.mono(11, weight: .bold))
+                    .tracking(1)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color.black)
+                    .overlay(Rectangle().strokeBorder(Theme.stroke, lineWidth: 0.5))
                     .foregroundStyle(Theme.text)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(.opacity)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 70)
+                    .padding(.top, 64)
             }
         }
         .task { await camera.configure(rawMode: settings.rawMode) }
         .onChange(of: settings.rawMode) { _, mode in Task { await camera.configure(rawMode: mode) } }
         .onChange(of: route) { _, r in
-            if r == nil { camera.resume() } else { camera.stop() }
+            if r == nil, !showFilmMenu { camera.resume() } else if r != nil { camera.stop() }
         }
         .onChange(of: scenePhase) { _, p in
             if p == .active, route == nil { camera.resume() } else if p == .background { camera.stop() }
+        }
+        .sheet(isPresented: $showFilmMenu) {
+            FilmMenuView(startOnRecipes: filmMenuOnRecipes)
+                .presentationDetents([.large])
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItems, maxSelectionCount: 20,
                       matching: .images, preferredItemEncoding: .current)
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
+            let look = self.look
             Task {
-                let n = await Importer.importPicked(items, store: store, settings: settings, queue: queue, stock: stock)
+                let n = await Importer.importPicked(items, store: store, queue: queue, look: look)
                 pickerItems = []
                 show(n == 0 ? "Import failed" : "\(n) frame\(n == 1 ? "" : "s") queued")
             }
@@ -65,7 +82,7 @@ struct CameraView: View {
             guard case .success(let urls) = result else { return }
             var n = 0
             for url in urls {
-                if (try? Importer.importFile(url: url, store: store, settings: settings, stock: stock)) != nil { n += 1 }
+                if (try? Importer.importFile(url: url, store: store, look: look)) != nil { n += 1 }
             }
             queue.poke()
             show(n == 0 ? "Import failed" : "\(n) frame\(n == 1 ? "" : "s") queued")
@@ -83,36 +100,33 @@ struct CameraView: View {
     // MARK: Top bar
 
     private var topBar: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("FILMPHYSICS")
-                    .font(Theme.mono(15, weight: .heavy))
-                    .tracking(2)
-                    .foregroundStyle(Theme.text)
-                TechLabel("Analog")
-            }
-            Spacer()
-            Menu {
-                ForEach(FilmStock.all) { s in
-                    Button {
-                        settings.defaultStockID = s.id
-                    } label: {
-                        Label("\(s.name)  ·  ISO \(s.iso)", systemImage: s.id == stock.id ? "checkmark.circle.fill" : "film")
+        HStack(alignment: .center, spacing: 12) {
+            Button {
+                filmMenuOnRecipes = settings.activeRecipeID != nil
+                showFilmMenu = true
+            } label: {
+                HStack(spacing: 10) {
+                    Text(recipeSlot.map { "C\($0)" } ?? "STD")
+                        .font(Theme.mono(11, weight: .heavy))
+                        .foregroundStyle(Color.black)
+                        .frame(minWidth: 34, minHeight: 22)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Theme.text))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text((look.recipeName ?? look.stock.name).uppercased())
+                            .font(Theme.display(17))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                        TechLabel(look.recipeName == nil ? "\(look.stock.family) · ISO \(look.stock.iso)" : look.stock.name)
+                            .lineLimit(1)
                     }
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(Theme.color(stock.accentRGB)).frame(width: 8, height: 8)
-                    Text(stock.name.uppercased())
-                        .font(Theme.mono(11, weight: .bold))
-                        .foregroundStyle(Theme.text)
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.label)
-                }
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(Capsule().fill(Theme.panelHi))
-                .overlay(Capsule().strokeBorder(Theme.stroke))
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Film simulation")
+            Spacer(minLength: 4)
             Button { route = .queue } label: { ThermalGauge(level: queue.thermal, size: 40) }
+                .accessibilityLabel("Development queue")
             Menu {
                 Button { route = .stats } label: { Label("Statistics", systemImage: "chart.bar") }
                 Button { route = .settings } label: { Label("Settings", systemImage: "gearshape") }
@@ -120,11 +134,10 @@ struct CameraView: View {
                     Label("Grid", systemImage: "grid")
                 }
             } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Theme.panelHi))
-                    .overlay(Circle().strokeBorder(Theme.stroke))
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 40, height: 40)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
                     .foregroundStyle(Theme.text)
             }
         }
@@ -141,11 +154,11 @@ struct CameraView: View {
                               onTap: { d, l in camera.tap(devicePoint: d, layerPoint: l) },
                               onLongPress: { d, l in camera.longPress(devicePoint: d, layerPoint: l) })
             case .unauthorized:
-                cameraOff(title: "NO CAMERA ACCESS",
+                cameraOff(title: "No camera access",
                           message: "Allow camera access in Settings to shoot. Import still works.",
                           showSettings: true)
             case .unavailable:
-                cameraOff(title: "CAMERA OFF", message: "No camera on this device. Import RAW, DNG or JPEG to develop.",
+                cameraOff(title: "Camera off", message: "No camera on this device. Import RAW, DNG or JPEG to develop.",
                           showSettings: false)
             case .unknown:
                 Color.black
@@ -160,46 +173,74 @@ struct CameraView: View {
                     .allowsHitTesting(false)
             }
             if camera.flash { Color.black.opacity(0.85).allowsHitTesting(false) }
-            VStack {
+            VStack(spacing: 0) {
                 HStack {
                     if camera.locked {
                         Button { camera.unlock() } label: {
-                            TechLabel("AE/AF LOCK", color: .black)
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(Capsule().fill(Theme.amber))
+                            TechLabel("AE-L  AF-L", color: Theme.accent)
+                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .overlay(Rectangle().strokeBorder(Theme.accent, lineWidth: 1))
                         }
                     }
                     Spacer()
                     if camera.availability == .ready {
-                        TechLabel(camera.formatLabel, color: camera.hasRAW ? Theme.green : Theme.amber)
-                            .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(Capsule().fill(.black.opacity(0.55)))
+                        TechLabel(camera.formatLabel, color: Theme.text)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(Color.black.opacity(0.55))
                     }
                 }
+                .padding(10)
                 Spacer()
                 if queue.thermal == .serious || queue.thermal == .critical {
                     TechLabel(queue.thermal == .critical ? "Overheated · development paused" : "Hot · development throttled",
-                              color: .black)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Capsule().fill(Theme.thermalColor(queue.thermal)))
+                              color: Theme.accent)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.black.opacity(0.7))
+                        .padding(.bottom, 6)
                 }
+                evfReadout
             }
-            .padding(10)
         }
         .aspectRatio(3.0 / 4.0, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
-        .frame(maxHeight: .infinity)
+        .clipped()
+    }
+
+    /// Bottom info line inside the finder, like an electronic viewfinder.
+    private var evfReadout: some View {
+        HStack(spacing: 0) {
+            evf(camera.manual ? "M" : "A", accent: camera.manual)
+            Spacer()
+            evf(camera.availability == .ready ? formatShutter(camera.readout.exposureSeconds) : "—")
+            Spacer()
+            evf("ISO " + (camera.availability == .ready ? formatISO(camera.readout.iso) : "—"))
+            Spacer()
+            evf(String(format: "%+.1f", camera.manual ? 0 : camera.bias))
+            Spacer()
+            Button { route = .queue } label: {
+                HStack(spacing: 4) {
+                    if queue.toDevelopCount > 0 { Circle().fill(Theme.accent).frame(width: 6, height: 6) }
+                    evf("DEV \(queue.toDevelopCount)")
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.55))
+    }
+
+    private func evf(_ text: String, accent: Bool = false) -> some View {
+        Text(text)
+            .font(Theme.mono(12, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(accent ? Theme.accent : Theme.text)
     }
 
     private func cameraOff(title: String, message: String, showSettings: Bool) -> some View {
         ZStack {
-            LinearGradient(colors: [Theme.panel, Theme.background], startPoint: .top, endPoint: .bottom)
+            Theme.panel
             VStack(spacing: 12) {
-                Image(systemName: "camera.metering.unknown")
-                    .font(.system(size: 34, weight: .light))
-                    .foregroundStyle(Theme.label)
-                Text(title).font(Theme.mono(15, weight: .heavy)).tracking(2).foregroundStyle(Theme.text)
+                Text(title.uppercased()).font(Theme.display(22)).foregroundStyle(Theme.text)
                 Text(message)
                     .font(.system(size: 13))
                     .multilineTextAlignment(.center)
@@ -209,82 +250,54 @@ struct CameraView: View {
                     Button("Open Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(CameraButtonStyle(prominent: true))
                 }
-                Button { showPhotoPicker = true } label: {
-                    TechLabel("Import from Photos", color: Theme.amber)
-                }
-                .padding(.top, 4)
+                Button("Import from Photos") { showPhotoPicker = true }
+                    .buttonStyle(CameraButtonStyle())
+                    .padding(.top, 4)
             }
         }
-    }
-
-    // MARK: Readouts
-
-    private var readoutPanel: some View {
-        HStack(spacing: 0) {
-            readout("ISO", camera.availability == .ready ? "\(Int(camera.readout.iso.rounded()))" : "—")
-            divider
-            readout("Shutter", camera.availability == .ready ? formatShutter(camera.readout.exposureSeconds) : "—")
-            divider
-            readout("EV", String(format: "%+.1f", camera.manual ? 0 : camera.bias))
-            divider
-            Button { route = .queue } label: {
-                readout("Queue", "\(queue.toDevelopCount)",
-                        color: queue.toDevelopCount > 0 ? Theme.amber : Theme.text)
-            }
-        }
-        .panel(padding: 8)
-    }
-
-    private var divider: some View {
-        Rectangle().fill(Theme.stroke).frame(width: 1, height: 26)
-    }
-
-    private func readout(_ label: String, _ value: String, color: Color = Theme.text) -> some View {
-        VStack(spacing: 2) {
-            TechLabel(label)
-            ValueText(text: value, size: 14, color: color)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: Dials
 
     private var dialPanel: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Picker("Mode", selection: Binding(get: { camera.manual }, set: { camera.manual = $0 })) {
-                    Text("AUTO").tag(false)
-                    Text("MANUAL").tag(true)
+        HStack(alignment: .center, spacing: 12) {
+            Button { camera.manual.toggle() } label: {
+                VStack(spacing: 2) {
+                    Text(camera.manual ? "M" : "A")
+                        .font(Theme.mono(18, weight: .bold))
+                        .foregroundStyle(camera.manual ? Theme.accent : Theme.text)
+                    TechLabel("Mode")
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 170)
-                Spacer()
-                TechLabel(camera.manual ? "ISO lock · shutter" : "Exposure bias")
+                .frame(width: 48, height: 52)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(camera.manual ? "Manual exposure" : "Automatic exposure")
             if camera.manual {
-                HStack(spacing: 12) {
+                VStack(spacing: 4) {
                     TickDial(value: Binding(get: { log2(Double(camera.manualISO)) },
                                             set: { camera.manualISO = Float(pow(2, $0)); camera.applyManual() }),
                              range: log2(Double(max(camera.readout.minISO, 25)))...log2(Double(max(camera.readout.maxISO, 100))),
                              step: 1.0 / 3, pointsPerStep: 9,
-                             format: { "ISO \(Int(pow(2, $0).rounded()))" })
+                             format: { "ISO " + formatISO(Float(pow(2, $0))) })
                     TickDial(value: Binding(get: { log2(camera.manualShutter) },
                                             set: { camera.manualShutter = pow(2, $0); camera.applyManual() }),
                              range: log2(max(camera.readout.minExposure, 1.0 / 16000))...log2(max(camera.readout.maxExposure, 1.0 / 30)),
                              step: 1.0 / 3, pointsPerStep: 9,
                              format: { formatShutter(pow(2, $0)) })
+                        .padding(.top, 12)
                 }
-                .padding(.top, 10)
+                .padding(.top, 12)
             } else {
                 TickDial(value: Binding(get: { Double(camera.bias) }, set: { camera.bias = Float($0) }),
-                         range: -3...3, step: 1.0 / 3, pointsPerStep: 16,
-                         format: { String(format: "%+.1f EV", $0) })
-                    .padding(.top, 10)
+                         range: -3...3, step: 1.0 / 3, pointsPerStep: 15,
+                         format: { String(format: "%+.1f EV", $0) },
+                         tickLabel: { v in v == 0 ? "0" : String(format: "%+.0f", v) },
+                         showsValue: false)
             }
         }
-        .panel(padding: 10)
     }
 
     // MARK: Bottom
@@ -301,44 +314,40 @@ struct CameraView: View {
             Spacer()
             Button(action: shoot) {
                 ZStack {
-                    Circle().fill(Theme.panelHi).frame(width: 82, height: 82)
-                    Circle().strokeBorder(Theme.stroke, lineWidth: 2).frame(width: 82, height: 82)
-                    Circle().strokeBorder(Theme.text.opacity(0.85), lineWidth: 3).frame(width: 68, height: 68)
+                    Circle().strokeBorder(Theme.text, lineWidth: 2).frame(width: 78, height: 78)
                     Circle()
-                        .fill(camera.isCapturing ? Theme.amber : Theme.text)
-                        .frame(width: 56, height: 56)
-                        .scaleEffect(camera.isCapturing ? 0.9 : 1)
+                        .fill(camera.isCapturing ? Theme.accent : Theme.text)
+                        .frame(width: 64, height: 64)
+                        .scaleEffect(camera.isCapturing ? 0.92 : 1)
                 }
             }
             .disabled(camera.availability != .ready)
-            .opacity(camera.availability == .ready ? 1 : 0.4)
+            .opacity(camera.availability == .ready ? 1 : 0.35)
             .accessibilityLabel("Shutter")
             Spacer()
             Menu {
                 Button { showPhotoPicker = true } label: { Label("From Photos", systemImage: "photo.on.rectangle") }
                 Button { showFileImporter = true } label: { Label("From Files (DNG, RAW, JPEG)", systemImage: "folder") }
             } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "square.and.arrow.down.on.square")
-                        .font(.system(size: 20, weight: .semibold))
+                VStack(spacing: 4) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .light))
                     TechLabel("Import")
                 }
-                .frame(width: 64, height: 64)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.panelHi))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.stroke))
+                .frame(width: 58, height: 58)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
                 .foregroundStyle(Theme.text)
             }
         }
-        .padding(.horizontal, 6)
     }
 
     private func shoot() {
-        let stock = self.stock
+        let look = self.look
         camera.capture { photo in
             let type: SourceType = photo.isRAW ? .cameraRAW : .cameraProcessed
             do {
                 try store.addFrame(data: photo.data, fileExtension: photo.fileExtension, sourceType: type,
-                                   stock: stock, parameters: settings.parameters(for: stock))
+                                   stock: look.stock, parameters: look.parameters.reseeded())
                 queue.poke()
                 if !photo.isRAW { show("No RAW on this camera · HEIF fallback") }
             } catch {
@@ -354,27 +363,27 @@ struct LastFrameThumb: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 14).fill(Theme.panelHi)
+            Rectangle().fill(Theme.panel)
             if let f = store.frames.first, let img = store.thumbnail(for: f) {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .frame(width: 58, height: 58)
+                    .clipped()
                     .opacity(f.status == .finished ? 1 : 0.55)
             } else {
-                Image(systemName: "square.grid.3x3").foregroundStyle(Theme.label)
+                Image(systemName: "square.grid.3x3").font(.system(size: 16, weight: .light)).foregroundStyle(Theme.label)
             }
             if queue.activeFrameID != nil {
                 Circle()
                     .trim(from: 0, to: queue.progress)
-                    .stroke(Theme.amber, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 26, height: 26)
             }
         }
-        .frame(width: 64, height: 64)
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.stroke))
+        .frame(width: 58, height: 58)
+        .overlay(Rectangle().strokeBorder(Theme.stroke, lineWidth: 1))
     }
 }
 
@@ -399,9 +408,9 @@ struct FocusSquare: View {
     @State private var appear = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 4)
-            .strokeBorder(locked ? Theme.amber : Theme.text, lineWidth: 1.5)
-            .frame(width: 76, height: 76)
+        Rectangle()
+            .strokeBorder(locked ? Theme.accent : Theme.text, lineWidth: 1)
+            .frame(width: 72, height: 72)
             .scaleEffect(appear ? 1 : 1.35)
             .opacity(appear ? 1 : 0)
             .onAppear { withAnimation(.spring(duration: 0.3)) { appear = true } }

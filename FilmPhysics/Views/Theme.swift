@@ -1,19 +1,33 @@
 import SwiftUI
 
+/// Design system: black, white in a few steps, one red. No gradients, no other hues.
+/// Hairline rules and small radii, like the engraved top plate of a film camera.
 enum Theme {
-    static let background = Color(red: 0.055, green: 0.067, blue: 0.082)
-    static let panel = Color(red: 0.105, green: 0.128, blue: 0.153)
-    static let panelHi = Color(red: 0.145, green: 0.175, blue: 0.207)
-    static let stroke = Color(red: 0.22, green: 0.26, blue: 0.30)
-    static let label = Color(red: 0.55, green: 0.63, blue: 0.71)
-    static let text = Color(red: 0.90, green: 0.92, blue: 0.94)
-    static let amber = Color(red: 0.96, green: 0.64, blue: 0.24)
-    static let red = Color(red: 0.93, green: 0.33, blue: 0.27)
-    static let green = Color(red: 0.42, green: 0.80, blue: 0.52)
-    static let blue = Color(red: 0.38, green: 0.66, blue: 0.98)
+    static let background = Color.black
+    static let panel = Color(white: 0.065)
+    static let panelHi = Color(white: 0.11)
+    static let stroke = Color(white: 1, opacity: 0.14)
+    static let rule = Color(white: 1, opacity: 0.08)
+    static let label = Color(white: 1, opacity: 0.52)
+    static let text = Color(white: 0.96)
+    /// The only colour in the interface.
+    static let accent = Color(red: 0.90, green: 0.16, blue: 0.13)
+
+    // Older names map onto the monochrome palette.
+    static let amber = accent
+    static let red = accent
+    static let green = text
+    static let blue = text
+
+    static let radius: CGFloat = 6
 
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
+    }
+
+    /// Engraved-style display face for names and big values.
+    static func display(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight, design: .default).width(.condensed)
     }
 
     static func color(_ rgb: SIMD3<Float>) -> Color {
@@ -22,10 +36,8 @@ enum Theme {
 
     static func thermalColor(_ level: ThermalLevel) -> Color {
         switch level {
-        case .nominal: green
-        case .fair: amber
-        case .serious: Color.orange
-        case .critical: red
+        case .nominal, .fair: text
+        case .serious, .critical: accent
         }
     }
 }
@@ -35,19 +47,125 @@ struct PanelStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(LinearGradient(colors: [Theme.panelHi, Theme.panel], startPoint: .top, endPoint: .bottom))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Theme.stroke, lineWidth: 1)
-            )
+            .background(RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.panel))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 0.5))
     }
 }
 
 extension View {
     func panel(padding: CGFloat = 12) -> some View { modifier(PanelStyle(padding: padding)) }
+}
+
+/// Text tabs with a red underline for the selected one (replaces segmented controls).
+struct UnderlineTabs<T: Hashable>: View {
+    var items: [(T, String)]
+    @Binding var selection: T
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(items, id: \.0) { item in
+                Button { selection = item.0 } label: {
+                    VStack(spacing: 6) {
+                        TechLabel(item.1, color: selection == item.0 ? Theme.text : Theme.label)
+                        Rectangle().fill(selection == item.0 ? Theme.accent : Theme.rule).frame(height: selection == item.0 ? 2 : 0.5)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Thin full-width rule between groups.
+struct Rule: View {
+    var body: some View { Rectangle().fill(Theme.rule).frame(height: 0.5) }
+}
+
+/// Outlined, square-ish button in the camera style. `prominent` fills it white.
+struct CameraButtonStyle: ButtonStyle {
+    var prominent = false
+    var destructive = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.mono(11, weight: .bold))
+            .tracking(1.2)
+            .textCase(.uppercase)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .foregroundStyle(prominent ? Color.black : (destructive ? Theme.accent : Theme.text))
+            .background(RoundedRectangle(cornerRadius: Theme.radius).fill(prominent ? Theme.text : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius)
+                .strokeBorder(prominent ? Color.clear : (destructive ? Theme.accent.opacity(0.6) : Theme.stroke), lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// Minimal slider: hairline track, white fill from the default, red index mark.
+struct LineSlider: View {
+    @Binding var value: Float
+    var range: ClosedRange<Float>
+    var step: Float
+    /// Value the fill starts from (e.g. 0 for EV, 1 for factors).
+    var origin: Float? = nil
+
+    @State private var dragStart: Float?
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            let span = range.upperBound - range.lowerBound
+            let x = { (v: Float) in CGFloat((v - range.lowerBound) / span) * w }
+            let o = origin ?? range.lowerBound
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Theme.stroke).frame(height: 1)
+                Rectangle().fill(Theme.text)
+                    .frame(width: abs(x(value) - x(o)), height: 2)
+                    .offset(x: min(x(value), x(o)))
+                if origin != nil {
+                    Rectangle().fill(Theme.label).frame(width: 1, height: 8).offset(x: x(o))
+                }
+                Rectangle().fill(Theme.accent).frame(width: 3, height: 18).offset(x: x(value) - 1.5)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { d in
+                if dragStart == nil { dragStart = value }
+                let raw = range.lowerBound + Float(d.location.x / max(w, 1)) * span
+                let snapped = (raw / step).rounded() * step
+                let v = min(range.upperBound, max(range.lowerBound, snapped))
+                if v != value {
+                    value = v
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+            }.onEnded { _ in dragStart = nil })
+        }
+        .frame(height: 28)
+    }
+}
+
+/// Label · value row with a line slider underneath, like a camera menu entry.
+struct SettingSlider: View {
+    var title: String
+    @Binding var value: Float
+    var range: ClosedRange<Float>
+    var step: Float
+    var origin: Float? = nil
+    var format: (Float) -> String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                TechLabel(title, color: Theme.text)
+                Spacer()
+                Text(format(value)).font(Theme.mono(13, weight: .semibold)).foregroundStyle(Theme.text)
+                    .monospacedDigit()
+            }
+            LineSlider(value: $value, range: range, step: step, origin: origin)
+        }
+        .padding(.vertical, 4)
+    }
 }
 
 struct TechLabel: View {
@@ -74,33 +192,25 @@ struct ValueText: View {
     }
 }
 
-/// Round analog temperature instrument fed by iOS thermal categories.
+/// Temperature as a row of segments (like a battery gauge); the last ones turn red.
 struct ThermalGauge: View {
     var level: ThermalLevel
     var size: CGFloat = 46
 
     var body: some View {
-        ZStack {
-            Circle().fill(Theme.panel)
-            Circle().strokeBorder(Theme.stroke, lineWidth: 1)
-            Circle()
-                .trim(from: 0.0, to: 0.75)
-                .stroke(AngularGradient(colors: [Theme.green, Theme.amber, .orange, Theme.red],
-                                        center: .center, startAngle: .degrees(0), endAngle: .degrees(270)),
-                        style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                .rotationEffect(.degrees(135))
-                .padding(6)
-            Capsule()
-                .fill(Theme.text)
-                .frame(width: 2, height: size * 0.32)
-                .offset(y: -size * 0.16)
-                .rotationEffect(.degrees(-135 + 270 * level.gauge))
-                .animation(.spring(duration: 0.6), value: level)
-            Circle().fill(Theme.text).frame(width: 5, height: 5)
-            Text("TEMP")
-                .font(Theme.mono(6, weight: .bold))
-                .foregroundStyle(Theme.label)
-                .offset(y: size * 0.27)
+        let lit = Int((level.gauge * 4).rounded(.up))
+        HStack(spacing: 2) {
+            ForEach(0..<4, id: \.self) { i in
+                Rectangle()
+                    .fill(i < max(1, lit) ? (i >= 2 ? Theme.accent : Theme.text) : Theme.stroke)
+                    .frame(width: size * 0.09, height: size * 0.26)
+            }
+        }
+        .padding(.horizontal, size * 0.08)
+        .frame(height: size * 0.5)
+        .overlay(alignment: .bottom) {
+            Text("TEMP").font(Theme.mono(max(6, size * 0.14), weight: .bold)).foregroundStyle(Theme.label)
+                .offset(y: size * 0.2)
         }
         .frame(width: size, height: size)
         .accessibilityLabel("Thermal state \(level.label)")
@@ -115,6 +225,9 @@ struct TickDial: View {
     var pointsPerStep: CGFloat = 14
     var majorEvery: Int = 3
     var format: (Double) -> String
+    /// Engraved numbers under the major ticks (nil = none).
+    var tickLabel: ((Double) -> String)? = nil
+    var showsValue = true
 
     @State private var dragStart: Double?
 
@@ -128,15 +241,22 @@ struct TickDial: View {
                     let x = mid + CGFloat((v - value) / step) * pointsPerStep
                     guard x > -10, x < size.width + 10 else { continue }
                     let major = i % majorEvery == 0
-                    let h: CGFloat = major ? 14 : 7
+                    let h: CGFloat = major ? 12 : 6
+                    let base: CGFloat = tickLabel == nil ? size.height - 4 : size.height - 18
                     var p = Path()
-                    p.move(to: CGPoint(x: x, y: size.height - 4))
-                    p.addLine(to: CGPoint(x: x, y: size.height - 4 - h))
-                    ctx.stroke(p, with: .color(major ? Theme.text.opacity(0.8) : Theme.label.opacity(0.6)), lineWidth: major ? 1.5 : 1)
+                    p.move(to: CGPoint(x: x, y: base))
+                    p.addLine(to: CGPoint(x: x, y: base - h))
+                    if major, let tickLabel {
+                        let near = abs(v - value) < step / 2
+                        ctx.draw(Text(tickLabel(v)).font(Theme.mono(10, weight: .semibold))
+                                    .foregroundStyle(near ? Theme.text : Theme.label),
+                                 at: CGPoint(x: x, y: size.height - 7))
+                    }
+                    ctx.stroke(p, with: .color(major ? Theme.text : Theme.label.opacity(0.7)), lineWidth: major ? 1 : 0.6)
                 }
                 var needle = Path()
-                needle.move(to: CGPoint(x: mid, y: 2))
-                needle.addLine(to: CGPoint(x: mid, y: size.height - 2))
+                needle.move(to: CGPoint(x: mid, y: 0))
+                needle.addLine(to: CGPoint(x: mid, y: tickLabel == nil ? size.height - 2 : size.height - 16))
                 ctx.stroke(needle, with: .color(Theme.amber), lineWidth: 2)
             }
             .contentShape(Rectangle())
@@ -155,13 +275,15 @@ struct TickDial: View {
                     .onEnded { _ in dragStart = nil }
             )
             .overlay(alignment: .top) {
-                Text(format(value))
-                    .font(Theme.mono(11, weight: .bold))
-                    .foregroundStyle(Theme.amber)
-                    .offset(y: -14)
+                if showsValue {
+                    Text(format(value))
+                        .font(Theme.mono(11, weight: .bold))
+                        .foregroundStyle(Theme.text)
+                        .offset(y: -14)
+                }
             }
         }
-        .frame(height: 30)
+        .frame(height: tickLabel == nil ? 30 : 42)
     }
 }
 
@@ -171,28 +293,38 @@ struct StatusBadge: View {
         Text(status.badge)
             .font(Theme.mono(8, weight: .bold))
             .tracking(1)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(color.opacity(0.85)))
-            .foregroundStyle(.black)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .foregroundStyle(filled ? Color.black : color)
+            .background(RoundedRectangle(cornerRadius: 2).fill(filled ? color : Color.black.opacity(0.6)))
+            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(filled ? Color.clear : color.opacity(0.7), lineWidth: 0.5))
     }
+
+    private var filled: Bool { status == .developing || status == .finished }
 
     var color: Color {
         switch status {
-        case .queued, .paused: Theme.label
-        case .developing: Theme.amber
-        case .finished: Theme.green
-        case .failed: Theme.red
-        case .cancelled: Theme.stroke
+        case .developing, .failed: Theme.accent
+        case .finished: Theme.text
+        case .queued, .paused, .cancelled: Theme.label
         }
     }
 }
 
 func formatDuration(_ seconds: Double) -> String {
-    let s = max(0, Int(seconds.rounded()))
+    guard seconds.isFinite else { return "—:——" }
+    let s = max(0, Int(min(seconds, 359_999).rounded()))
     return String(format: "%d:%02d", s / 60, s % 60)
 }
 
+/// AVFoundation reports an invalid CMTime (NaN) while the session stops, e.g. when
+/// leaving the camera tab; `Int(NaN)` traps, so every value is checked first.
 func formatShutter(_ seconds: Double) -> String {
-    seconds >= 0.5 ? String(format: "%.1f\"", seconds) : "1/\(Int((1 / max(seconds, 1e-5)).rounded()))"
+    guard seconds.isFinite, seconds > 0 else { return "—" }
+    return seconds >= 0.5 ? String(format: "%.1f\"", seconds) : "1/\(Int((1 / max(seconds, 1e-5)).rounded()))"
+}
+
+func formatISO(_ iso: Float) -> String {
+    guard iso.isFinite, iso > 0 else { return "—" }
+    return "\(Int(iso.rounded()))"
 }

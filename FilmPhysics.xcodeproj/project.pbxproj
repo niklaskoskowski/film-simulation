@@ -7,10 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		081A03038DC4ADDC8466BED2 /* FilmMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD6F84FFF7ECFEA94078B80 /* FilmMenuView.swift */; };
 		1290D084A14AA67E6FD67260 /* SourceLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCC9F308B9A536B05C9E28BA /* SourceLoader.swift */; };
 		12B021E6A8D23DC8CF94FF89 /* GrainMicroscopeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39F69DA31EAB3048837E7AEB /* GrainMicroscopeView.swift */; };
 		23480D4DE3BF00D6F0291C3A /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39DDA723DEB0C2C1D0A39A32 /* QueueView.swift */; };
 		28A52A42BBCC1B972D40B764 /* CameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10C3DECAB29E4775B4DC0B4C /* CameraView.swift */; };
+		2BD783D2AFA45A08F242EAB5 /* FilmCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB667BF0F92D531C319F776E /* FilmCatalog.swift */; };
 		2E398C1D2604F92092DE61DE /* FrameDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABA6DF47CEC30225268BF435 /* FrameDetailView.swift */; };
 		35A206160C5CA5E76C9F16A6 /* FilmMathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A31B3A3FA9B3F02C3E50986B /* FilmMathTests.swift */; };
 		3D443AADF9A367BF701D7853 /* FilmStock.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE85A1A2B41C744AD983BF7E /* FilmStock.swift */; };
@@ -21,8 +23,10 @@
 		7CC7F1A8A9BB757F856C0A6C /* CameraService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3956CE60B8003F4F1A7F4664 /* CameraService.swift */; };
 		8599AFBB0937B1D8C5F5E15F /* GrainMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 987BFD9E4F766EE05FBE1A85 /* GrainMap.swift */; };
 		9AD396FADAB7898536DF1F16 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB9C9231BDDCE3BCA6641BF1 /* AppSettings.swift */; };
+		9D48A85971B8FF5B2F41F0B1 /* LookEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D9D6A47A7C44935075112F /* LookEditor.swift */; };
 		9D664938D32064F095AFE9A4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 39D18873E126EE5DD7616293 /* Assets.xcassets */; };
 		A2B72AA1FF6F47BA33A2FB82 /* FilmMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = E116E9C2DFF43AE6830B9FC1 /* FilmMath.swift */; };
+		AC2B93B943939AC0EE418469 /* RecipeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D845A0AAC886FED9A575F6 /* RecipeStore.swift */; };
 		B27365DEAE7BA5581F4606B1 /* LightTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4CD26A69442410A5E0E8CEA /* LightTableView.swift */; };
 		B84E402D03D52B68A5C2A041 /* StatsSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68F3B39B5D7FE1B04FA6FB5A /* StatsSettingsViews.swift */; };
 		BA0102CAFF52FF953D13887D /* Importer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C63C9F32DBBB8617280F11B /* Importer.swift */; };
@@ -50,6 +54,7 @@
 		0E90A6EE01A2C8A9801F4B60 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		10C3DECAB29E4775B4DC0B4C /* CameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraView.swift; sourceTree = "<group>"; };
 		2088BD46308EA84D0BD3BB7E /* FrameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameStore.swift; sourceTree = "<group>"; };
+		2FD6F84FFF7ECFEA94078B80 /* FilmMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmMenuView.swift; sourceTree = "<group>"; };
 		3956CE60B8003F4F1A7F4664 /* CameraService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraService.swift; sourceTree = "<group>"; };
 		39D18873E126EE5DD7616293 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		39DDA723DEB0C2C1D0A39A32 /* QueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
@@ -61,12 +66,15 @@
 		88A55EB597DC64361A64DF54 /* FilmPhysicsTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FilmPhysicsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		987BFD9E4F766EE05FBE1A85 /* GrainMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrainMap.swift; sourceTree = "<group>"; };
 		A31B3A3FA9B3F02C3E50986B /* FilmMathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmMathTests.swift; sourceTree = "<group>"; };
+		A7D9D6A47A7C44935075112F /* LookEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LookEditor.swift; sourceTree = "<group>"; };
+		AB667BF0F92D531C319F776E /* FilmCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmCatalog.swift; sourceTree = "<group>"; };
 		AB9C9231BDDCE3BCA6641BF1 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		ABA6DF47CEC30225268BF435 /* FrameDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameDetailView.swift; sourceTree = "<group>"; };
 		BFE2742AB14AF1870E11FC27 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
 		C815C8014AADD6447AF864D5 /* CameraModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraModel.swift; sourceTree = "<group>"; };
 		C8A4AD79407E69AFFD5762B7 /* FilmPhysicsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmPhysicsApp.swift; sourceTree = "<group>"; };
 		C8E8F9D139648A3B0E0E1BCE /* ExposureScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureScanView.swift; sourceTree = "<group>"; };
+		C9D845A0AAC886FED9A575F6 /* RecipeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeStore.swift; sourceTree = "<group>"; };
 		CCC9F308B9A536B05C9E28BA /* SourceLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceLoader.swift; sourceTree = "<group>"; };
 		D4CD26A69442410A5E0E8CEA /* LightTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightTableView.swift; sourceTree = "<group>"; };
 		DCEE92435D5B11D4D630F59D /* FilmDeveloper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmDeveloper.swift; sourceTree = "<group>"; };
@@ -108,9 +116,11 @@
 			children = (
 				10C3DECAB29E4775B4DC0B4C /* CameraView.swift */,
 				C8E8F9D139648A3B0E0E1BCE /* ExposureScanView.swift */,
+				2FD6F84FFF7ECFEA94078B80 /* FilmMenuView.swift */,
 				ABA6DF47CEC30225268BF435 /* FrameDetailView.swift */,
 				39F69DA31EAB3048837E7AEB /* GrainMicroscopeView.swift */,
 				D4CD26A69442410A5E0E8CEA /* LightTableView.swift */,
+				A7D9D6A47A7C44935075112F /* LookEditor.swift */,
 				39DDA723DEB0C2C1D0A39A32 /* QueueView.swift */,
 				0E90A6EE01A2C8A9801F4B60 /* RootView.swift */,
 				68F3B39B5D7FE1B04FA6FB5A /* StatsSettingsViews.swift */,
@@ -145,6 +155,7 @@
 				AB9C9231BDDCE3BCA6641BF1 /* AppSettings.swift */,
 				E8B60F3601B22AB53CF6E9BA /* DevelopmentQueue.swift */,
 				2088BD46308EA84D0BD3BB7E /* FrameStore.swift */,
+				C9D845A0AAC886FED9A575F6 /* RecipeStore.swift */,
 			);
 			path = Persistence;
 			sourceTree = "<group>";
@@ -187,6 +198,7 @@
 		BC2BB4A374E71E610BCAAD92 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				AB667BF0F92D531C319F776E /* FilmCatalog.swift */,
 				DE85A1A2B41C744AD983BF7E /* FilmStock.swift */,
 				F5179FB615ACAC6933EF8F80 /* FrameRecord.swift */,
 			);
@@ -302,8 +314,10 @@
 				28A52A42BBCC1B972D40B764 /* CameraView.swift in Sources */,
 				EE9533408D265DA9DB75D6AA /* DevelopmentQueue.swift in Sources */,
 				ED9A40C5B87687D8B2D611FE /* ExposureScanView.swift in Sources */,
+				2BD783D2AFA45A08F242EAB5 /* FilmCatalog.swift in Sources */,
 				F4CCA7CA6B97E72DFF14FB4D /* FilmDeveloper.swift in Sources */,
 				A2B72AA1FF6F47BA33A2FB82 /* FilmMath.swift in Sources */,
+				081A03038DC4ADDC8466BED2 /* FilmMenuView.swift in Sources */,
 				DFCEA46D5AF54953C5FEC1A5 /* FilmPhysicsApp.swift in Sources */,
 				3D443AADF9A367BF701D7853 /* FilmStock.swift in Sources */,
 				2E398C1D2604F92092DE61DE /* FrameDetailView.swift in Sources */,
@@ -313,8 +327,10 @@
 				12B021E6A8D23DC8CF94FF89 /* GrainMicroscopeView.swift in Sources */,
 				BA0102CAFF52FF953D13887D /* Importer.swift in Sources */,
 				B27365DEAE7BA5581F4606B1 /* LightTableView.swift in Sources */,
+				9D48A85971B8FF5B2F41F0B1 /* LookEditor.swift in Sources */,
 				50AB2FCF492334F74873938A /* PipelineTypes.swift in Sources */,
 				23480D4DE3BF00D6F0291C3A /* QueueView.swift in Sources */,
+				AC2B93B943939AC0EE418469 /* RecipeStore.swift in Sources */,
 				547C917E26F2D2F9D09BF1A0 /* RootView.swift in Sources */,
 				692D3B7C2635E21F1243AC0F /* Shaders.metal in Sources */,
 				1290D084A14AA67E6FD67260 /* SourceLoader.swift in Sources */,

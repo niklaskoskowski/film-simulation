@@ -19,13 +19,36 @@ Everything runs on the device (Metal). No account, no cloud, no analytics, no tr
 
 ## Film stocks
 
-| Stock | Idea |
-|---|---|
-| **Ember 640T** | Tungsten-balanced colour negative without anti-halation backing: warm highlights, red-orange halation, teal shadows. |
-| **Inverse 640T** | Impossible film with inverted wavelength physics: blue light reaches the base, so halation is blue/cyan and the blue record is the bottom layer. |
-| **Nocturne BW** | Panchromatic black-and-white: hard contrast, deep shadows, coarse silver grain. |
+Twelve films with our own names, modelled on classic analog film types. Each one is a set of physical parameters (crystal size by speed, threshold spread from the curve's gamma, spectral cross-talk, anti-halation backing, chemical process). No colour lookups.
 
-Stocks are data (`FilmPhysics/Models/FilmStock.swift`), not UI logic.
+| Stock | Type | Idea |
+|---|---|---|
+| **Meridian 100R** | Slide · Standard | Daylight reversal film: neutral, clean whites, short latitude. |
+| **Vivant 50R** | Slide · Vivid | Strong interlayer inhibition (negative cross-talk) pushes colours apart; the finest grain. |
+| **Aster 100R** | Slide · Soft | Lower gamma, gentle separation, warm skin. |
+| **Archive 64R** | Slide · Classic | Positive cross-talk mutes greens and skies, reds stay firm, hard shadows. |
+| **Studio 160N** | Negative · Portrait | Low contrast, huge latitude, fine grain. |
+| **Street 400N** | Negative · Everyday | Punchy, green-cyan shadows (fast green record), visible grain. |
+| **Summer 200N** | Negative · Warm | Fast red / slow blue record: golden highlights. |
+| **Cine 250D** | Negative · Cinema | Remjet backing (no halation), flat and wide, muted colour. |
+| **Ember 640T** | Negative · Tungsten cine | No anti-halation backing: warm highlights, red-orange halation, teal shadows. |
+| **Inverse 640T** | Negative · Experimental | Inverted wavelength physics: blue/cyan halation. |
+| **Silverline 100** | B&W · Fine | Fine-grain panchromatic, long smooth scale. |
+| **Nocturne BW** | B&W · Hard | Hard contrast, deep shadows, coarse silver grain. |
+
+### Process physics
+
+- **Reversal (slide) process**: the first developer turns exposed crystals into silver only; the remaining crystals form dye. In the simulation a crystal carries dye when it did *not* pass its threshold, so the same crystal field gives a positive. The slide is viewed as transmitted light (`10^−D`), not printed.
+- **Push / pull**: rating the film at ISO·2^push gives the emulsion that much less light, and longer development lowers the effective thresholds (≈0.22 log E per stop, so shadows are lost), steepens the curve, adds chemical fog and grows the dye clouds.
+- **Bleach bypass**: developed silver stays in the negative as neutral density proportional to the dye that formed: more contrast, less saturation.
+
+## Recipes
+
+Like custom settings on a film camera, a recipe stores a film plus exposure, push/pull, bleach bypass, crystal size, halation and the scan (white balance, tint, saturation, brightness, contrast, shadows, highlights). Recipes appear as slots C1…Cn in the Film Simulation menu. The editor shows a live preview: the newest frame is decoded once into a small linear proxy and developed through the same Metal pipeline on every change. "Save as recipe" in Exposure & Scan turns a frame's settings into a recipe. Eight starter recipes are created on first launch.
+
+## Interface
+
+Black, white in a few steps and one red accent. No gradients, no other hues. Hairline rules, square image edges, condensed display type and monospaced readouts, laid out like a rangefinder: viewfinder with an EVF info line, an engraved EV dial with a red index, A/M mode, and the film/recipe slot top left.
 
 ## Pipeline
 

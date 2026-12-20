@@ -99,7 +99,8 @@ struct FrameDetailView: View {
                 Text(message)
                     .font(Theme.mono(12, weight: .semibold))
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(Theme.panelHi))
+                    .background(Color.black)
+                    .overlay(Rectangle().strokeBorder(Theme.stroke, lineWidth: 0.5))
                     .foregroundStyle(Theme.text)
                     .padding(.top, 60)
             }
@@ -120,15 +121,14 @@ struct FrameDetailView: View {
         HStack {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Theme.panelHi))
-                    .overlay(Circle().strokeBorder(Theme.stroke))
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 40, height: 40)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
             }
             .foregroundStyle(Theme.text)
             VStack(alignment: .leading, spacing: 2) {
-                Text(version?.stock.name ?? f.stock.name)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                Text((version?.stock.name ?? f.stock.name).uppercased())
+                    .font(Theme.display(22))
                     .foregroundStyle(Theme.text)
                 TechLabel(f.createdAt.formatted(date: .abbreviated, time: .shortened))
             }
@@ -179,9 +179,10 @@ struct FrameDetailView: View {
                     }
                 }
                 if holdingOriginal {
-                    TechLabel("Original", color: .black)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Capsule().fill(Theme.amber))
+                    TechLabel("Original", color: Theme.accent)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Color.black.opacity(0.7))
+                        .overlay(Rectangle().strokeBorder(Theme.accent, lineWidth: 1))
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(8)
                 }
@@ -191,8 +192,7 @@ struct FrameDetailView: View {
             })
         }
         .aspectRatio(aspect, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.stroke))
+        .clipped()
     }
 
     private var aspect: CGFloat {
@@ -202,10 +202,7 @@ struct FrameDetailView: View {
 
     private var modePicker: some View {
         HStack {
-            Picker("View", selection: $viewMode) {
-                ForEach(ViewMode.allCases) { Text($0.rawValue.uppercased()).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            UnderlineTabs(items: ViewMode.allCases.map { ($0, $0.rawValue) }, selection: $viewMode)
         }
         .overlay(alignment: .bottom) {
             if viewMode == .developed {
@@ -269,10 +266,9 @@ struct FrameDetailView: View {
                 }
                 Button(role: .destructive) { confirmDelete = true } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .regular))
                         .frame(width: 48, height: 48)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.panelHi))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.stroke))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
                 }
                 .foregroundStyle(Theme.red)
             }
@@ -291,8 +287,7 @@ struct FrameDetailView: View {
             Text(title.uppercased()).font(Theme.mono(11, weight: .bold))
         }
         .frame(maxWidth: .infinity, minHeight: 48)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.panelHi))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.stroke))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
         .foregroundStyle(Theme.text)
     }
 
@@ -436,7 +431,7 @@ struct FrameDetailView: View {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let out = dir.appendingPathComponent(exportBaseName + ".tiff")
         let req = DevelopRequest(sourceURL: store.originalURL(f), stock: v.stock, parameters: v.parameters,
-                                 longEdge: v.developedLongEdge ?? settings.workingLongEdge, outputTIFF: out)
+                                 longEdge: v.developedLongEdge ?? settings.developLongEdge, outputTIFF: out)
         let control = DevelopControl(isFast: true, onProgress: { _, _ in }, onThermalTick: { _, _ in })
         do {
             _ = try await Task.detached { try await dev.develop(req, control: control) }.value

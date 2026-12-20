@@ -81,9 +81,40 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
     var grainScale: Float = 1
     /// Deterministic seed for the crystal field.
     var seed: UInt32
+    /// Push (+) / pull (−) processing in stops. The film is rated at ISO·2^push
+    /// (it receives that much less light) and developed longer/shorter.
+    var pushStops: Float = 0
+    /// Bleach bypass: fraction of developed silver left in the film (0…1).
+    var silverRetention: Float = 0
+
+    init(filmStockID: String, exposureEV: Float = 0, scan: ScanParameters, halationScale: Float = 1,
+         grainScale: Float = 1, seed: UInt32, pushStops: Float = 0, silverRetention: Float = 0) {
+        self.filmStockID = filmStockID; self.exposureEV = exposureEV; self.scan = scan
+        self.halationScale = halationScale; self.grainScale = grainScale; self.seed = seed
+        self.pushStops = pushStops; self.silverRetention = silverRetention
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        filmStockID = try c.decode(String.self, forKey: .filmStockID)
+        exposureEV = try c.decodeIfPresent(Float.self, forKey: .exposureEV) ?? 0
+        scan = try c.decodeIfPresent(ScanParameters.self, forKey: .scan) ?? ScanParameters()
+        halationScale = try c.decodeIfPresent(Float.self, forKey: .halationScale) ?? 1
+        grainScale = try c.decodeIfPresent(Float.self, forKey: .grainScale) ?? 1
+        seed = try c.decodeIfPresent(UInt32.self, forKey: .seed) ?? 1
+        pushStops = try c.decodeIfPresent(Float.self, forKey: .pushStops) ?? 0
+        silverRetention = try c.decodeIfPresent(Float.self, forKey: .silverRetention) ?? 0
+    }
 
     static func defaults(for stock: FilmStock, seed: UInt32 = .random(in: 1...UInt32.max - 1)) -> DevelopmentParameters {
         DevelopmentParameters(filmStockID: stock.id, scan: stock.scanDefaults, seed: seed)
+    }
+
+    /// Same look with a fresh crystal field (a recipe applied to a new frame).
+    func reseeded(_ seed: UInt32 = .random(in: 1...UInt32.max - 1)) -> DevelopmentParameters {
+        var p = self
+        p.seed = seed
+        return p
     }
 }
 

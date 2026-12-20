@@ -40,19 +40,18 @@ struct ScreenHeader: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 TechLabel(subtitle ?? "FilmPhysics")
-                Text(title)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                Text(title.uppercased())
+                    .font(Theme.display(28))
                     .foregroundStyle(Theme.text)
             }
             Spacer()
             Button {
                 dismiss()
             } label: {
-                Image(systemName: "camera.aperture")
-                    .font(.system(size: 18, weight: .semibold))
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .medium))
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Theme.panelHi))
-                    .overlay(Circle().strokeBorder(Theme.stroke))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
             }
             .foregroundStyle(Theme.text)
             .accessibilityLabel("Back to camera")

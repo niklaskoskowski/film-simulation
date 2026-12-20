@@ -1,4 +1,4 @@
 {
-  "colors" : [ { "color" : { "color-space" : "srgb", "components" : { "alpha" : "1.000", "blue" : "0.240", "green" : "0.640", "red" : "0.960" } }, "idiom" : "universal" } ],
+  "colors" : [ { "color" : { "color-space" : "srgb", "components" : { "alpha" : "1.000", "blue" : "0.130", "green" : "0.160", "red" : "0.900" } }, "idiom" : "universal" } ],
   "info" : { "author" : "xcode", "version" : 1 }
 }

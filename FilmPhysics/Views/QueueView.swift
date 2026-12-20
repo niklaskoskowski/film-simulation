@@ -44,7 +44,7 @@ struct QueueView: View {
                               systemImage: queue.isQueuePaused ? "play.fill" : "pause.fill")
                             .font(Theme.mono(11, weight: .bold))
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(CameraButtonStyle())
                     if queue.lowStorage {
                         TechLabel("Low storage · paused", color: Theme.red)
                     }
@@ -69,7 +69,7 @@ struct QueueView: View {
 
     private var empty: some View {
         VStack(spacing: 8) {
-            Image(systemName: "checkmark.seal").font(.system(size: 30)).foregroundStyle(Theme.green)
+            Image(systemName: "checkmark").font(.system(size: 26, weight: .light)).foregroundStyle(Theme.text)
             TechLabel("Nothing to develop")
             Text("Shoot or import a frame. It is developed here, on this iPhone.")
                 .font(.system(size: 13))
@@ -106,8 +106,7 @@ struct JobCard: View {
                 }
             }
             .frame(width: 72, height: 72)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.stroke))
+            .clipped()
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -147,9 +146,8 @@ struct JobCard: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(Theme.mono(10, weight: .bold))
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(Capsule().fill(Theme.background))
-                .overlay(Capsule().strokeBorder(Theme.stroke))
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.stroke, lineWidth: 1))
         }
         .foregroundStyle(Theme.text)
         .buttonStyle(.plain)

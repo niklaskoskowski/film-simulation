@@ -235,4 +235,76 @@ enum FilmTestImages {
         let img = CIImage(color: CIColor(red: 0.5, green: 0.4, blue: 0.3)).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
         return CIContext().jpegRepresentation(of: img, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)!
     }
+
+}
+
+struct StockToneTests {
+    /// A correctly exposed mid-grey should come out as a mid tone on every film,
+    /// negative (scanned) or slide (projected). Uses the expected density of each layer.
+    @Test func midGreyRendersAsMidToneOnEveryStock() {
+        for stock in FilmStock.all {
+            let p = DevelopmentParameters.defaults(for: stock, seed: 1)
+            let u = ScanModel.uniforms(stock: stock, parameters: p)
+            let models = stock.layerModels(p)
+            func render(_ logE: Float) -> Float {
+                var d = SIMD3<Float>(repeating: 0)
+                for m in models { d[m.channel] = m.dMin + m.expectedDevelopedDensity(logE: logE) }
+                if stock.isMono { d = SIMD3(repeating: d.x) }
+                let lin = ScanModel.scan(density: d, uniforms: u)
+                return simd_dot(lin, SIMD3(0.2126, 0.7152, 0.0722))
+            }
+            let mid = render(0), dark = render(-1.2), bright = render(0.9)
+            #expect(mid > 0.10 && mid < 0.30, "\(stock.name): mid-grey renders at \(mid)")
+            #expect(dark < mid && mid < bright, "\(stock.name): tone order \(dark) \(mid) \(bright)")
+        }
+    }
+
+    /// Reversal film: more light → less dye (a positive), negative film the opposite.
+    @Test func reversalFilmFormsAPositive() {
+        let slide = FilmStock.meridian100R, neg = FilmStock.studio160N
+        let ps = DevelopmentParameters.defaults(for: slide, seed: 3)
+        let pn = DevelopmentParameters.defaults(for: neg, seed: 3)
+        let ms = slide.layerModels(ps)[1], mn = neg.layerModels(pn)[1]
+        #expect(ms.expectedDevelopedDensity(logE: -1) > ms.expectedDevelopedDensity(logE: 1))
+        #expect(mn.expectedDevelopedDensity(logE: -1) < mn.expectedDevelopedDensity(logE: 1))
+        // The stochastic field follows the same direction.
+        func mean(_ m: LayerModel, _ logE: Float) -> Float {
+            (0..<200).map { i in
+                CrystalField.density(at: SIMD2(Float(i % 20) * 21.7, Float(i / 20) * 23.3), layer: m, pixelSigma: 5,
+                                     logExposure: { _ in logE })
+            }.reduce(0, +) / 200
+        }
+        #expect(mean(ms, -1) > mean(ms, 1) + 1)
+    }
+
+    /// Pushing steepens the curve and adds fog; pulling flattens it.
+    @Test func pushRaisesContrastAndFog() {
+        let layer = FilmStock.street400N.layers[1]
+        let normal = LayerModel(layer: layer, grainScale: 1, seed: 1)
+        let pushed = LayerModel(layer: layer, grainScale: 1, seed: 1, push: 2)
+        let pulled = LayerModel(layer: layer, grainScale: 1, seed: 1, push: -1)
+        #expect(pushed.meanThresholdSigma < normal.meanThresholdSigma)
+        #expect(pulled.meanThresholdSigma > normal.meanThresholdSigma)
+        #expect(pushed.dMin > normal.dMin)
+        #expect(pushed.radiusMean > normal.radiusMean)
+    }
+
+    /// Bleach bypass adds neutral silver density: lower saturation, same order of tones.
+    @Test func bleachBypassDesaturates() {
+        let stock = FilmStock.street400N
+        var p = DevelopmentParameters.defaults(for: stock, seed: 1)
+        let plain = ScanModel.uniforms(stock: stock, parameters: p)
+        p.silverRetention = 1
+        let bleached = ScanModel.uniforms(stock: stock, parameters: p)
+        let d = SIMD3<Float>(0.9, 1.4, 1.1)  // a coloured patch
+        func spread(_ v: SIMD3<Float>) -> Float { v.max() - v.min() }
+        let a = ScanModel.scan(density: d, uniforms: plain), b = ScanModel.scan(density: d, uniforms: bleached)
+        #expect(spread(b) / max(b.sum(), 1e-4) < spread(a) / max(a.sum(), 1e-4))
+    }
+
+    @Test func oldSavedParametersStillDecode() throws {
+        let json = #"{"filmStockID":"ember640t","exposureEV":0.5,"scan":{"exposureEV":0,"contrast":1,"blackPoint":0,"whitePoint":1,"saturation":1,"whiteBalanceKelvin":3200},"halationScale":1,"grainScale":1,"seed":42}"#
+        let p = try JSONDecoder().decode(DevelopmentParameters.self, from: Data(json.utf8))
+        #expect(p.pushStops == 0 && p.silverRetention == 0 && p.scan.tint == 0 && p.seed == 42)
+    }
 }

@@ -28,6 +28,15 @@ enum FilmType: String, Codable, Sendable {
     case blackAndWhite
 }
 
+/// Chemical process the film is made for.
+enum FilmProcess: String, Codable, Sendable {
+    /// C-41 style: developed silver forms dye → negative, scanned and inverted.
+    case negative
+    /// E-6 style: first developer develops the exposed crystals to silver only, the
+    /// remaining crystals are fogged and form dye → a positive transparency.
+    case reversal
+}
+
 /// Which colour record a layer belongs to. Index doubles as texture channel.
 enum LayerChannel: Int, Codable, Sendable, CaseIterable {
     case red = 0      // red-sensitive, forms cyan dye
@@ -109,6 +118,28 @@ struct ScanParameters: Codable, Hashable, Sendable {
     var whitePoint: Float = 1
     var saturation: Float = 1
     var whiteBalanceKelvin: Float = 5500
+    /// Green (−) … magenta (+) colour filtration at the scanner, −1…1 (≈ ±0.5 stop on green).
+    var tint: Float = 0
+
+    init(exposureEV: Float = 0, contrast: Float = 1, blackPoint: Float = 0, whitePoint: Float = 1,
+         saturation: Float = 1, whiteBalanceKelvin: Float = 5500, tint: Float = 0) {
+        self.exposureEV = exposureEV; self.contrast = contrast; self.blackPoint = blackPoint
+        self.whitePoint = whitePoint; self.saturation = saturation
+        self.whiteBalanceKelvin = whiteBalanceKelvin; self.tint = tint
+    }
+
+    // Older saved frames lack newer keys: decode every field leniently.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ScanParameters()
+        exposureEV = try c.decodeIfPresent(Float.self, forKey: .exposureEV) ?? d.exposureEV
+        contrast = try c.decodeIfPresent(Float.self, forKey: .contrast) ?? d.contrast
+        blackPoint = try c.decodeIfPresent(Float.self, forKey: .blackPoint) ?? d.blackPoint
+        whitePoint = try c.decodeIfPresent(Float.self, forKey: .whitePoint) ?? d.whitePoint
+        saturation = try c.decodeIfPresent(Float.self, forKey: .saturation) ?? d.saturation
+        whiteBalanceKelvin = try c.decodeIfPresent(Float.self, forKey: .whiteBalanceKelvin) ?? d.whiteBalanceKelvin
+        tint = try c.decodeIfPresent(Float.self, forKey: .tint) ?? d.tint
+    }
 }
 
 struct FilmStock: Codable, Identifiable, Hashable, Sendable {
@@ -128,6 +159,24 @@ struct FilmStock: Codable, Identifiable, Hashable, Sendable {
     let scanWindowLogE: SIMD2<Float>
     let scanDefaults: ScanParameters
     let accentRGB: SIMD3<Float>
+    var process: FilmProcess = .negative
+    /// Short descriptor for the film dial, e.g. "Slide · Daylight".
+    var family: String = ""
+
+    var isReversal: Bool { process == .reversal }
+    var isMono: Bool { type == .blackAndWhite }
+
+    func layerModels(_ p: DevelopmentParameters) -> [LayerModel] {
+        layers.prefix(3).map {
+            LayerModel(layer: $0, grainScale: p.grainScale, seed: p.seed, push: p.pushStops, reversal: isReversal)
+        }
+    }
+
+    /// Expected density of a layer at a log exposure, for this stock's process (no push).
+    func expectedDensity(_ layer: EmulsionLayer, logE: Float) -> Float {
+        let p = FilmMath.developProbability(logE: logE, curve: layer.curve)
+        return layer.curve.dMin + layer.curve.range * (isReversal ? 1 - p : p)
+    }
 
     func layer(_ channel: LayerChannel) -> EmulsionLayer {
         layers.first { $0.channel == channel } ?? layers[0]
@@ -137,21 +186,15 @@ struct FilmStock: Codable, Identifiable, Hashable, Sendable {
     var characteristicCurve: CharacteristicCurve { layer(.green).curve }
 }
 
-// MARK: - Built-in stocks (own names and parameters)
+// MARK: - Built-in stocks (own names and parameters); the full list is in FilmCatalog.swift
 
 extension FilmStock {
-    static let all: [FilmStock] = [.ember640T, .inverse640T, .nocturneBW]
-
-    static func stock(id: String) -> FilmStock {
-        all.first { $0.id == id } ?? .ember640T
-    }
-
     /// Tungsten balanced, no anti-halation backing → strong orange-red halation.
     static let ember640T: FilmStock = {
         let curveR = CharacteristicCurve(dMin: 0.12, dMax: 2.35, speedLogE: 0.05, gamma: 0.62)
         let curveG = CharacteristicCurve(dMin: 0.12, dMax: 2.45, speedLogE: 0.0, gamma: 0.64)
         let curveB = CharacteristicCurve(dMin: 0.14, dMax: 2.40, speedLogE: -0.05, gamma: 0.66)
-        return FilmStock(
+        var s = FilmStock(
             id: "ember640t",
             name: "Ember 640T",
             iso: 640,
@@ -195,6 +238,8 @@ extension FilmStock {
                                          saturation: 1.05, whiteBalanceKelvin: 3200),
             accentRGB: [0.96, 0.55, 0.22]
         )
+        s.family = "Negative · Tungsten cine"
+        return s
     }()
 
     /// Fictional stock with inverted wavelength physics: blue light penetrates
@@ -203,7 +248,7 @@ extension FilmStock {
         let curveR = CharacteristicCurve(dMin: 0.14, dMax: 2.35, speedLogE: -0.02, gamma: 0.64)
         let curveG = CharacteristicCurve(dMin: 0.12, dMax: 2.45, speedLogE: 0.0, gamma: 0.64)
         let curveB = CharacteristicCurve(dMin: 0.12, dMax: 2.40, speedLogE: 0.06, gamma: 0.62)
-        return FilmStock(
+        var s = FilmStock(
             id: "inverse640t",
             name: "Inverse 640T",
             iso: 640,
@@ -247,12 +292,14 @@ extension FilmStock {
                                          saturation: 1.05, whiteBalanceKelvin: 3200),
             accentRGB: [0.30, 0.72, 1.0]
         )
+        s.family = "Negative · Experimental"
+        return s
     }()
 
     /// Hard black-and-white stock: one panchromatic silver layer, coarse grain.
     static let nocturneBW: FilmStock = {
         let curve = CharacteristicCurve(dMin: 0.18, dMax: 2.6, speedLogE: 0.1, gamma: 0.9)
-        return FilmStock(
+        var s = FilmStock(
             id: "nocturnebw",
             name: "Nocturne BW",
             iso: 1600,
@@ -284,5 +331,7 @@ extension FilmStock {
                                          saturation: 0, whiteBalanceKelvin: 5500),
             accentRGB: [0.85, 0.85, 0.88]
         )
+        s.family = "B&W · Hard"
+        return s
     }()
 }

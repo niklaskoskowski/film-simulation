@@ -38,7 +38,7 @@ struct GrainMicroscopeView: View {
 
     private var stock: FilmStock { version.stock }
     private var models: [LayerModel] {
-        stock.layers.map { LayerModel(layer: $0, grainScale: version.parameters.grainScale, seed: version.parameters.seed) }
+        stock.layerModels(version.parameters)
     }
 
     private var filmSize: SIMD2<Float> {
@@ -148,7 +148,7 @@ struct GrainMicroscopeView: View {
             for cy in y0...y1 {
                 for cx in x0...x1 {
                     for c in CrystalField.crystals(cx: cx, cy: cy, layer: m) {
-                        let developed = map.logExposure(at: c.position, channel: m.channel) >= c.thresholdLogE
+                        let developed = m.formsDye(logE: map.logExposure(at: c.position, channel: m.channel), threshold: c.thresholdLogE)
                         if developed || showUnexposed { out.append((c, developed, m)) }
                     }
                 }
@@ -335,15 +335,15 @@ struct GrainMicroscopeView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 15, weight: .bold))
                         .frame(width: 38, height: 38)
-                        .background(Circle().fill(Theme.panelHi.opacity(0.9)))
+                        .background(RoundedRectangle(cornerRadius: Theme.radius).fill(Color.black.opacity(0.8)))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 0.5))
                 }
                 .foregroundStyle(Theme.text)
-                Picker("Mode", selection: $mode) {
-                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 150)
-                .background(RoundedRectangle(cornerRadius: 9).fill(.black.opacity(0.6)))
+                UnderlineTabs(items: Mode.allCases.map { ($0, $0.rawValue) }, selection: $mode)
+                    .frame(width: 150)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 6)
+                    .background(Color.black.opacity(0.6))
                 Spacer()
                 dyeMenu
             }
@@ -362,11 +362,11 @@ struct GrainMicroscopeView: View {
 
             if loadFailed {
                 TechLabel("No grain data for this version · develop again", color: Theme.amber)
-                    .padding(8).background(Capsule().fill(.black.opacity(0.6)))
+                    .padding(8).background(Rectangle().fill(.black.opacity(0.6)))
             } else if mode == .grain && projection != .threeD && projection != .orbit,
                       estimatedCrystals(size: UIScreen.main.bounds.size, umPerPt: filmSize.x / Float(UIScreen.main.bounds.width) / Float(zoom)) > Self.maxCrystals {
                 TechLabel("Zoom in to resolve dye clouds", color: Theme.amber)
-                    .padding(8).background(Capsule().fill(.black.opacity(0.6)))
+                    .padding(8).background(Rectangle().fill(.black.opacity(0.6)))
             }
 
             HStack(alignment: .bottom) {
@@ -375,7 +375,7 @@ struct GrainMicroscopeView: View {
                 VStack(spacing: 8) {
                     ValueText(text: "\(Int(zoom.rounded()))×", size: 18)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(.black.opacity(0.6)))
+                        .background(Rectangle().fill(.black.opacity(0.6)))
                     HStack(spacing: 8) {
                         roundButton("minus") { withAnimation(.easeOut(duration: 0.25)) { zoom = max(1, zoom / 2) } }
                         roundButton("plus") { withAnimation(.easeOut(duration: 0.25)) { zoom = min(Self.maxZoom, zoom * 2) } }
@@ -429,8 +429,8 @@ struct GrainMicroscopeView: View {
                 Text("DYE CLOUDS").font(Theme.mono(10, weight: .bold))
             }
             .padding(.horizontal, 10).padding(.vertical, 9)
-            .background(Capsule().fill(Theme.panelHi.opacity(0.9)))
-            .overlay(Capsule().strokeBorder(Theme.stroke))
+            .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.8)))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.stroke, lineWidth: 0.5))
             .foregroundStyle(Theme.text)
         }
     }
@@ -450,7 +450,7 @@ struct GrainMicroscopeView: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.55)))
+        .background(Rectangle().fill(.black.opacity(0.6)))
     }
 
     private var minimap: some View {
@@ -496,7 +496,7 @@ struct GrainMicroscopeView: View {
             TechLabel("36 × 24 mm film")
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.55)))
+        .background(Rectangle().fill(.black.opacity(0.6)))
     }
 }
 

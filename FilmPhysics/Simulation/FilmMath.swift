@@ -25,6 +25,12 @@ enum FilmMath {
     }
 
     /// Expected developed fraction for a layer at a given log10 exposure.
+    // Push/pull processing (per stop of push). A one-stop push recovers about
+    // 0.22 of the 0.30 log10 units the film was underexposed by: shadows are lost.
+    static let pushSpeedGain: Float = 0.22
+    static let pushContrastGain: Float = 0.16
+    static let pushFog: Float = 0.035
+
     static func developProbability(logE: Float, curve: CharacteristicCurve) -> Float {
         normalCDF((logE - curve.speedLogE) / curve.thresholdSigma)
     }
@@ -136,17 +142,26 @@ struct LayerModel: Sendable {
     /// Scale of the stochastic part of the density (1/√sheets).
     var fluctuation: Float
     var range: Float
+    /// Reversal (slide) process: dye forms where the first developer did *not* develop.
+    var reversal: Bool
 
-    init(layer: EmulsionLayer, grainScale: Float, seed: UInt32) {
+    /// - Parameters:
+    ///   - push: development push (+) / pull (−) in stops. Longer development lets
+    ///     crystals with weaker latent images develop (speed ↑), steepens the curve,
+    ///     adds chemical fog and grows the dye clouds.
+    init(layer: EmulsionLayer, grainScale: Float, seed: UInt32, push: Float = 0, reversal: Bool = false) {
         let g = max(0.4, min(3, grainScale))
+        let pp = max(-2, min(3, push))
+        let cloudGrowth = 1 + 0.05 * pp
+        self.reversal = reversal
         channel = layer.channel.rawValue
         cell = layer.cellMicrometers * g
-        radiusMean = layer.cloudRadiusMicrometers * g
+        radiusMean = layer.cloudRadiusMicrometers * g * cloudGrowth
         spread = layer.radiusSpread
-        mu = layer.curve.speedLogE
-        sigma = layer.curve.thresholdSigma
+        mu = layer.curve.speedLogE - FilmMath.pushSpeedGain * pp
+        sigma = layer.curve.thresholdSigma / max(0.5, 1 + FilmMath.pushContrastGain * pp)
         sizeShift = layer.sizeSensitivity
-        dMin = layer.curve.dMin
+        dMin = layer.curve.dMin + FilmMath.pushFog * max(0, pp)
         count = max(1, min(4, layer.crystalsPerCell))
         layerSeed = FilmMath.layerSeed(seed: seed, channel: layer.channel.rawValue)
         depth = layer.depthMicrometers
@@ -170,7 +185,13 @@ struct LayerModel: Sendable {
         return sqrt(sigma * sigma + st * st)
     }
     func expectedDevelopedDensity(logE: Float) -> Float {
-        range * FilmMath.normalCDF((logE - meanThresholdMu) / meanThresholdSigma)
+        let p = FilmMath.normalCDF((logE - meanThresholdMu) / meanThresholdSigma)
+        return range * (reversal ? 1 - p : p)
+    }
+
+    /// Does this crystal carry dye after processing?
+    func formsDye(logE: Float, threshold: Float) -> Bool {
+        (logE >= threshold) != reversal
     }
 
     /// Largest radius we consider when gathering neighbours (≈ +2σ of the size distribution).
@@ -230,7 +251,7 @@ enum CrystalField {
         for cy in y0...y1 {
             for cx in x0...x1 {
                 for c in crystals(cx: cx, cy: cy, layer: layer) {
-                    guard logExposure(c.position) >= c.thresholdLogE else { continue }
+                    guard layer.formsDye(logE: logExposure(c.position), threshold: c.thresholdLogE) else { continue }
                     let s2 = c.radius * c.radius + pixelSigma * pixelSigma
                     let dist2 = simd_length_squared(p - c.position)
                     d += layer.amplitude * (c.radius * c.radius / s2) * exp(-dist2 / (2 * s2))

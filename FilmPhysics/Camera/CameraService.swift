@@ -117,7 +117,8 @@ final class CameraService: NSObject, @unchecked Sendable {
 
     func readout() -> CameraReadout? {
         guard let d = device else { return nil }
-        return CameraReadout(iso: d.iso, exposureSeconds: d.exposureDuration.seconds, bias: d.exposureTargetBias,
+        return CameraReadout(iso: d.iso.isFinite ? d.iso : 0,
+                             exposureSeconds: d.exposureDuration.isValid && d.exposureDuration.seconds.isFinite ? d.exposureDuration.seconds : 0, bias: d.exposureTargetBias,
                              minISO: d.activeFormat.minISO, maxISO: d.activeFormat.maxISO,
                              minExposure: d.activeFormat.minExposureDuration.seconds,
                              maxExposure: min(d.activeFormat.maxExposureDuration.seconds, 0.5),

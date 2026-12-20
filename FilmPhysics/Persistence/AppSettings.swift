@@ -22,6 +22,8 @@ final class AppSettings {
     private let d = UserDefaults.standard
 
     var defaultStockID: String { didSet { d.set(defaultStockID, forKey: "defaultStockID") } }
+    /// Selected recipe; nil = the plain film `defaultStockID` with its own defaults.
+    var activeRecipeID: UUID? { didSet { d.set(activeRecipeID?.uuidString, forKey: "activeRecipeID") } }
     /// 0 = use the stock's own balance.
     var defaultWhiteBalance: Float { didSet { d.set(defaultWhiteBalance, forKey: "defaultWhiteBalance") } }
     /// Long edge for full development; `fullResolution` (0) = the original's own size.
@@ -47,7 +49,8 @@ final class AppSettings {
     }
 
     init() {
-        defaultStockID = d.string(forKey: "defaultStockID") ?? FilmStock.ember640T.id
+        defaultStockID = d.string(forKey: "defaultStockID") ?? FilmStock.meridian100R.id
+        activeRecipeID = d.string(forKey: "activeRecipeID").flatMap(UUID.init(uuidString:))
         defaultWhiteBalance = d.object(forKey: "defaultWhiteBalance") as? Float ?? 0
         workingLongEdge = d.object(forKey: "workingLongEdgeV2") as? Int ?? Self.fullResolution
         previewFirst = d.object(forKey: "previewFirst") as? Bool ?? true
@@ -62,5 +65,18 @@ final class AppSettings {
         var p = DevelopmentParameters.defaults(for: stock)
         if defaultWhiteBalance > 0, stock.type == .color { p.scan.whiteBalanceKelvin = defaultWhiteBalance }
         return p
+    }
+
+    /// What a new frame gets: the active recipe (with a fresh crystal field) or the plain film.
+    func currentLook(_ recipes: RecipeStore) -> Look {
+        if let r = recipes.recipe(activeRecipeID) {
+            return Look(stock: r.stock, parameters: r.parameters.reseeded(), recipeName: r.name)
+        }
+        return Look(stock: defaultStock, parameters: parameters(for: defaultStock), recipeName: nil)
+    }
+
+    func selectFilm(_ stock: FilmStock) {
+        defaultStockID = stock.id
+        activeRecipeID = nil
     }
 }

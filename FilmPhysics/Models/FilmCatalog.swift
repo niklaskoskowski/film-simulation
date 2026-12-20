@@ -1,0 +1,194 @@
+import Foundation
+import simd
+
+/// The film library. Every stock is a set of physical parameters (crystal sizes,
+/// threshold distributions, spectral cross-talk, anti-halation backing, process);
+/// the look follows from the simulation, not from a colour lookup.
+/// Names are our own; the families mirror classic analog film types.
+extension FilmStock {
+    static let all: [FilmStock] = [
+        .meridian100R, .vivant50R, .aster100R, .archive64R,
+        .studio160N, .street400N, .summer200N, .cine250D,
+        .ember640T, .inverse640T,
+        .silverline100, .nocturneBW,
+    ]
+
+    static func stock(id: String) -> FilmStock {
+        all.first { $0.id == id } ?? .meridian100R
+    }
+
+    // MARK: Builders
+
+    /// Grain geometry by speed: faster emulsions have bigger crystals and dye clouds.
+    private struct Grain {
+        var cell: Float, radius: Float, spread: Float
+        static func forISO(_ iso: Int) -> Grain {
+            switch iso {
+            case ..<80: Grain(cell: 4.0, radius: 2.3, spread: 0.26)
+            case ..<150: Grain(cell: 4.5, radius: 2.6, spread: 0.28)
+            case ..<300: Grain(cell: 5.2, radius: 3.0, spread: 0.30)
+            case ..<500: Grain(cell: 5.8, radius: 3.4, spread: 0.32)
+            default: Grain(cell: 6.5, radius: 3.9, spread: 0.34)
+            }
+        }
+    }
+
+    /// Three-layer colour film. Curves are (dMin, dMax, speed, gamma) for the R, G, B records.
+    private static func colour(
+        id: String, name: String, iso: Int, family: String, summary: String,
+        process: FilmProcess, kelvin: Float,
+        matrix: Matrix3x3,
+        curves: [CharacteristicCurve],   // R, G, B
+        antiHalation: Float, backReflection: Float = 0.5,
+        mask: SIMD3<Float>, window: SIMD2<Float>, scan: ScanParameters
+    ) -> FilmStock {
+        let g = Grain.forISO(iso)
+        let layerSpec: [(LayerChannel, Float, Float, Float, SIMD3<Float>)] = [
+            (.blue, 3, 4, 1.00, [0.25, 0.45, 1.0]),
+            (.green, 9, 5, 1.08, [0.25, 1.0, 0.35]),
+            (.red, 16, 6, 1.16, [1.0, 0.25, 0.2]),
+        ]
+        let layers = layerSpec.map { ch, depth, thick, k, dye in
+            EmulsionLayer(channel: ch, depthMicrometers: depth, thicknessMicrometers: thick,
+                          cellMicrometers: g.cell * k, crystalsPerCell: 3,
+                          cloudRadiusMicrometers: g.radius * k, radiusSpread: g.spread + 0.02 * (k - 1) * 10,
+                          sizeSensitivity: 0.45, curve: curves[ch.rawValue], dyeDisplayRGB: dye)
+        }
+        var s = FilmStock(
+            id: id, name: name, iso: iso, type: .color, summary: summary,
+            colorTemperatureKelvin: kelvin, sensitivityMatrix: matrix, layers: layers,
+            halation: HalationParameters(
+                threshold: 2.2, remjetFactor: antiHalation, backReflection: backReflection,
+                radiiMicrometers: [70, 180, 420], radiusWeights: [0.45, 0.35, 0.20],
+                layerWeights: Matrix3x3([1.00, 0.30, 0.10], [0.10, 0.08, 0.02], [0.00, 0.01, 0.01])),
+            negativeMaskRGB: mask, scanWindowLogE: window, scanDefaults: scan,
+            accentRGB: [1, 1, 1])
+        s.process = process
+        s.family = family
+        return s
+    }
+
+    private static func slideCurves(gamma: SIMD3<Float>, speed: SIMD3<Float>, dMax: Float = 3.4) -> [CharacteristicCurve] {
+        (0..<3).map { CharacteristicCurve(dMin: 0.12, dMax: dMax, speedLogE: speed[$0], gamma: gamma[$0]) }
+    }
+
+    private static func negCurves(gamma: SIMD3<Float>, speed: SIMD3<Float>) -> [CharacteristicCurve] {
+        [CharacteristicCurve(dMin: 0.12, dMax: 2.35, speedLogE: speed.x, gamma: gamma.x),
+         CharacteristicCurve(dMin: 0.12, dMax: 2.45, speedLogE: speed.y, gamma: gamma.y),
+         CharacteristicCurve(dMin: 0.14, dMax: 2.40, speedLogE: speed.z, gamma: gamma.z)]
+    }
+
+    /// Clear slide base, slightly bluish-grey.
+    private static let slideBase: SIMD3<Float> = [0.92, 0.92, 0.91]
+    /// Reversal mapping chosen so mid-grey projects at ≈18 % (see FilmPhysicsTests).
+    private static let slideWindow: SIMD2<Float> = [-1.3, 0.7]
+    private static let orangeMask: SIMD3<Float> = [0.86, 0.56, 0.34]
+
+    // MARK: Slide (reversal) films
+
+    /// Standard daylight slide film: neutral, clean, moderate saturation.
+    static let meridian100R = colour(
+        id: "meridian100r", name: "Meridian 100R", iso: 100, family: "Slide · Standard",
+        summary: "Daylight slide film. Neutral colour, clean whites, fine grain and the short latitude of a transparency.",
+        process: .reversal, kelvin: 5500,
+        matrix: Matrix3x3([1.04, -0.05, 0.01], [-0.04, 1.06, -0.02], [0.00, -0.06, 1.06]),
+        curves: slideCurves(gamma: [1.60, 1.60, 1.62], speed: [-0.35, -0.35, -0.34]),
+        antiHalation: 0.92, mask: slideBase, window: slideWindow,
+        scan: ScanParameters(contrast: 1.0, saturation: 1.0, whiteBalanceKelvin: 5500))
+
+    /// Vivid slide film: interlayer inhibition separates the records strongly.
+    static let vivant50R = colour(
+        id: "vivant50r", name: "Vivant 50R", iso: 50, family: "Slide · Vivid",
+        summary: "Very saturated landscape slide film. Strong interlayer effects push colours apart, deep blacks, the finest grain.",
+        process: .reversal, kelvin: 5500,
+        matrix: Matrix3x3([1.20, -0.17, -0.03], [-0.11, 1.22, -0.11], [-0.02, -0.17, 1.19]),
+        curves: slideCurves(gamma: [1.85, 1.85, 1.88], speed: [-0.33, -0.35, -0.33], dMax: 3.6),
+        antiHalation: 0.95, mask: slideBase, window: slideWindow,
+        scan: ScanParameters(contrast: 1.05, saturation: 1.08, whiteBalanceKelvin: 5500))
+
+    /// Soft slide film for skin: lower gamma, gentle separation, warm.
+    static let aster100R = colour(
+        id: "aster100r", name: "Aster 100R", iso: 100, family: "Slide · Soft",
+        summary: "Portrait slide film. Softer curve, smooth skin tones, slightly warm, restrained saturation.",
+        process: .reversal, kelvin: 5500,
+        matrix: Matrix3x3([1.02, 0.00, -0.02], [0.02, 0.98, 0.00], [0.00, 0.02, 0.96]),
+        curves: slideCurves(gamma: [1.36, 1.36, 1.32], speed: [-0.38, -0.36, -0.32]),
+        antiHalation: 0.92, mask: slideBase, window: slideWindow,
+        scan: ScanParameters(contrast: 0.95, saturation: 0.95, whiteBalanceKelvin: 5300))
+
+    /// Classic muted slide: positive cross-talk dulls greens and blues, reds stay strong.
+    static let archive64R = colour(
+        id: "archive64r", name: "Archive 64R", iso: 64, family: "Slide · Classic",
+        summary: "Documentary slide film. Muted greens and cyan skies, firm reds, hard shadows. Looks like an old magazine archive.",
+        process: .reversal, kelvin: 5500,
+        matrix: Matrix3x3([0.96, 0.08, -0.04], [0.12, 0.80, 0.08], [0.02, 0.16, 0.82]),
+        curves: slideCurves(gamma: [1.72, 1.62, 1.78], speed: [-0.37, -0.33, -0.31]),
+        antiHalation: 0.95, mask: slideBase, window: slideWindow,
+        scan: ScanParameters(contrast: 1.04, saturation: 0.88, whiteBalanceKelvin: 5700))
+
+    // MARK: Colour negative films
+
+    /// Professional portrait negative: low contrast, wide latitude, fine grain.
+    static let studio160N = colour(
+        id: "studio160n", name: "Studio 160N", iso: 160, family: "Negative · Portrait",
+        summary: "Professional portrait negative. Low contrast, huge latitude, soft natural skin and fine grain.",
+        process: .negative, kelvin: 5500,
+        matrix: Matrix3x3([0.95, 0.07, -0.02], [0.05, 0.90, 0.05], [-0.01, 0.08, 0.93]),
+        curves: negCurves(gamma: [0.54, 0.55, 0.56], speed: [0.02, 0.0, -0.02]),
+        antiHalation: 0.9, mask: orangeMask, window: [-1.7, 2.0],
+        scan: ScanParameters(contrast: 1.02, blackPoint: 0.02, saturation: 0.94, whiteBalanceKelvin: 5500))
+
+    /// Consumer negative: punchier, cool-green shadows, visible grain.
+    static let street400N = colour(
+        id: "street400n", name: "Street 400N", iso: 400, family: "Negative · Everyday",
+        summary: "Everyday 400 negative. Punchy, green-cyan shadows, crisp blues, visible grain.",
+        process: .negative, kelvin: 5500,
+        matrix: Matrix3x3([0.93, 0.09, -0.02], [0.04, 0.92, 0.04], [-0.02, 0.10, 0.92]),
+        curves: negCurves(gamma: [0.66, 0.70, 0.68], speed: [0.06, -0.08, 0.0]),
+        antiHalation: 0.8, mask: orangeMask, window: [-1.6, 1.9],
+        scan: ScanParameters(contrast: 1.12, blackPoint: 0.03, saturation: 1.05, whiteBalanceKelvin: 5500))
+
+    /// Warm consumer negative: red record fast, blue record slow.
+    static let summer200N = colour(
+        id: "summer200n", name: "Summer 200N", iso: 200, family: "Negative · Warm",
+        summary: "Warm holiday negative. Golden highlights, rich reds and yellows, nostalgic and forgiving.",
+        process: .negative, kelvin: 5500,
+        matrix: Matrix3x3([0.97, 0.06, -0.03], [0.05, 0.90, 0.05], [-0.02, 0.10, 0.90]),
+        curves: negCurves(gamma: [0.66, 0.64, 0.60], speed: [-0.10, -0.02, 0.10]),
+        antiHalation: 0.8, mask: orangeMask, window: [-1.6, 1.9],
+        scan: ScanParameters(contrast: 1.08, blackPoint: 0.03, saturation: 1.08, whiteBalanceKelvin: 5400))
+
+    /// Daylight cinema negative with remjet: flat, wide, no halation, low saturation.
+    static let cine250D = colour(
+        id: "cine250d", name: "Cine 250D", iso: 250, family: "Negative · Cinema",
+        summary: "Daylight motion-picture negative with remjet backing. Flat and wide, muted colour, no halation: made for grading.",
+        process: .negative, kelvin: 5500,
+        matrix: Matrix3x3([0.94, 0.08, -0.02], [0.06, 0.88, 0.06], [-0.01, 0.10, 0.91]),
+        curves: negCurves(gamma: [0.50, 0.52, 0.52], speed: [0.0, 0.0, 0.0]),
+        antiHalation: 1.0, mask: [0.84, 0.54, 0.33], window: [-1.8, 2.1],
+        scan: ScanParameters(contrast: 0.92, blackPoint: 0.01, saturation: 0.82, whiteBalanceKelvin: 5500))
+
+    // MARK: Black-and-white
+
+    /// Fine-grain panchromatic: smooth tones, long scale.
+    static let silverline100: FilmStock = {
+        let curve = CharacteristicCurve(dMin: 0.10, dMax: 2.4, speedLogE: 0.0, gamma: 0.68)
+        var s = FilmStock(
+            id: "silverline100", name: "Silverline 100", iso: 100, type: .blackAndWhite,
+            summary: "Fine-grain panchromatic black-and-white. Long smooth tonal scale, deep but open shadows.",
+            colorTemperatureKelvin: 5500,
+            sensitivityMatrix: Matrix3x3([0.27, 0.62, 0.11], [0.27, 0.62, 0.11], [0.27, 0.62, 0.11]),
+            layers: [EmulsionLayer(channel: .red, depthMicrometers: 7, thicknessMicrometers: 9,
+                                   cellMicrometers: 4.6, crystalsPerCell: 3, cloudRadiusMicrometers: 2.9,
+                                   radiusSpread: 0.30, sizeSensitivity: 0.5, curve: curve,
+                                   dyeDisplayRGB: [0.92, 0.92, 0.95])],
+            halation: HalationParameters(threshold: 2.6, remjetFactor: 0.85, backReflection: 0.45,
+                                         radiiMicrometers: [60, 150, 360], radiusWeights: [0.5, 0.35, 0.15],
+                                         layerWeights: Matrix3x3([0.6, 0.3, 0.1], [0, 0, 0], [0, 0, 0])),
+            negativeMaskRGB: [0.90, 0.90, 0.88], scanWindowLogE: [-1.6, 1.8],
+            scanDefaults: ScanParameters(contrast: 1.08, blackPoint: 0.02, whitePoint: 1.0, saturation: 0, whiteBalanceKelvin: 5500),
+            accentRGB: [1, 1, 1])
+        s.family = "B&W · Fine"
+        return s
+    }()
+}
