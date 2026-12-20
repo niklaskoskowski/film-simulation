@@ -6,8 +6,6 @@ struct CapturedPhoto: Sendable {
     var data: Data
     var isRAW: Bool
     var fileExtension: String
-    /// Digital zoom that was active; the file itself is unzoomed (Bayer RAW requires zoom 1.0).
-    var cropZoom: Float = 1
 }
 
 struct CameraReadout: Sendable, Equatable {
@@ -33,7 +31,7 @@ final class CameraService: NSObject, @unchecked Sendable {
     private let sessionQueue = DispatchQueue(label: "camera.session")
     private let photoOutput = AVCapturePhotoOutput()
     private var device: AVCaptureDevice?
-    private var pending: [Int64: (completion: (CapturedPhoto?) -> Void, crop: Float)] = [:]
+    private var pending: [Int64: (CapturedPhoto?) -> Void] = [:]
     private let pendingLock = NSLock()
 
     private(set) var rawFormat: OSType?
@@ -388,19 +386,9 @@ final class CameraService: NSObject, @unchecked Sendable {
                 settings = AVCapturePhotoSettings()
             }
             settings.flashMode = .off
-            // iOS refuses Bayer RAW unless videoZoomFactor == 1.0 (it throws and the app crashed).
-            // Shoot the full sensor and record the zoom; development crops the centre.
-            var crop: Float = 1
-            if self.rawFormat != nil, !self.isProRAW, let d = self.device, d.videoZoomFactor != 1,
-               (try? d.lockForConfiguration()) != nil {
-                crop = Float(d.videoZoomFactor)
-                d.cancelVideoZoomRamp()
-                d.videoZoomFactor = 1
-                d.unlockForConfiguration()
-            }
-            self.pendingLock.withLock { self.pending[settings.uniqueID] = (completion, crop) }
-            // After un-zooming or a lens switch, let the camera settle before capturing.
-            let settle = max(crop > 1 ? 0.2 : 0, 1.0 - Date().timeIntervalSince(self.lensSwitchedAt))
+            self.pendingLock.withLock { self.pending[settings.uniqueID] = completion }
+            // A camera that was just switched on needs a moment before its RAW data is valid.
+            let settle = 1.0 - Date().timeIntervalSince(self.lensSwitchedAt)
             if settle > 0 {
                 self.sessionQueue.asyncAfter(deadline: .now() + settle) {
                     self.photoOutput.capturePhoto(with: settings, delegate: self)
@@ -415,25 +403,16 @@ final class CameraService: NSObject, @unchecked Sendable {
 extension CameraService: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let id = photo.resolvedSettings.uniqueID
-        let entry = pendingLock.withLock { pending.removeValue(forKey: id) }
-        // Back to the framed zoom only once the photo is complete (long tele exposures).
-        if let crop = entry?.crop, crop > 1 {
-            sessionQueue.async {
-                guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
-                d.videoZoomFactor = min(CGFloat(crop), d.maxAvailableVideoZoomFactor)
-                d.unlockForConfiguration()
-            }
-        }
+        let completion = pendingLock.withLock { pending.removeValue(forKey: id) }
         guard error == nil, let data = photo.fileDataRepresentation() else {
             #if DEBUG
             print("CAPTURE error:", error.map { "\($0)" } ?? "no data", "raw:", photo.isRawPhoto)
             #endif
-            entry?.completion(nil)
+            completion?(nil)
             return
         }
         let isRAW = photo.isRawPhoto
-        entry?.completion(CapturedPhoto(data: data, isRAW: isRAW, fileExtension: isRAW ? "dng" : "heic",
-                                        cropZoom: isRAW ? entry?.crop ?? 1 : 1))
+        completion?(CapturedPhoto(data: data, isRAW: isRAW, fileExtension: isRAW ? "dng" : "heic"))
     }
 }
 

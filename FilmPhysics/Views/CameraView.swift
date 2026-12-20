@@ -417,8 +417,7 @@ struct CameraView: View {
         let type: SourceType = photo.isRAW ? .cameraRAW : .cameraProcessed
         do {
             try store.addFrame(data: photo.data, fileExtension: photo.fileExtension, sourceType: type,
-                               stock: look.stock, parameters: look.parameters.reseeded(),
-                               cropZoom: photo.cropZoom)
+                               stock: look.stock, parameters: look.parameters.reseeded())
             queue.poke()
             if !photo.isRAW { show("No RAW on this camera · HEIF fallback") }
         } catch {
