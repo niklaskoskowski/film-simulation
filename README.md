@@ -6,8 +6,9 @@ Everything runs on the device (Metal). No account, no cloud, no analytics, no tr
 
 ## Features
 
-- **Camera**: Bayer RAW (DNG) or Apple ProRAW / ProRAW Max capture, HEIF fallback with a clear label. Tap to focus/meter, hold to lock AE/AF, EV dial, manual ISO + shutter mode, Camera Control (exposure bias + zoom) on supported iPhones.
+- **Camera**: Apple ProRAW Max at the full 48 MP sensor resolution by default (8064×6048 on the Pro main camera); Bayer RAW (DNG, 12 MP binned) or ProRAW 12 MP as alternatives, HEIF fallback with a clear label. Tap to focus/meter, hold to lock AE/AF, EV dial, manual ISO + shutter mode, Camera Control (exposure bias + zoom) on supported iPhones.
 - **Import** RAW / DNG / ProRAW / JPEG / HEIF from Photos or Files. The original is stored unchanged.
+- **Full-resolution development**: by default every frame is developed at its original size, so a 48 MP capture gives a 48 MP film scan (about 4× the time of 12 MP). Settings → Development resolution can cap it at 6048/4032/3072/2048 px. The app requests the increased memory limit, because one 48 MP half-float texture alone is about 390 MB.
 - **Development queue**: serial and persisted. It shows progress, estimated time, pause/resume/cancel and *Fast develop*. It survives app restarts, pauses in the background and at a critical thermal state, and slows down when the iPhone runs hot.
 - **Light table**: grid with stock/status filters and status badges.
 - **Frame detail**: developed / compare slider / negative view, hold to see the original, EXIF, development time, thermal history, versions.

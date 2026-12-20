@@ -96,12 +96,12 @@ struct SettingsView: View {
                             ForEach(RawCaptureMode.allCases) { Text($0.label).tag($0) }
                         }
                         Picker("Development resolution", selection: $settings.workingLongEdge) {
-                            ForEach(AppSettings.resolutionOptions, id: \.self) { Text("\($0) px long edge").tag($0) }
+                            ForEach(AppSettings.resolutionOptions, id: \.self) { Text(AppSettings.resolutionLabel($0)).tag($0) }
                         }
                     } header: {
                         Text("Capture & resolution")
                     } footer: {
-                        Text("Bayer RAW bypasses Apple's computational photography. Higher development resolution renders finer grain per pixel and takes longer.")
+                        Text("ProRAW Max captures the full 48 MP sensor. Bayer RAW bypasses more of Apple's processing but is limited to the sensor's 12 MP binned readout. Full-sensor development keeps every captured pixel: the grain stays physically the same, each pixel just samples less film, and a 48 MP frame takes about four times as long as 12 MP.")
                     }
                     Section {
                         Toggle("Quick preview before full quality", isOn: $settings.previewFirst)

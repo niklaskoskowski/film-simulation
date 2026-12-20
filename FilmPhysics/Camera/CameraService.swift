@@ -73,8 +73,11 @@ final class CameraService: NSObject, @unchecked Sendable {
         } else {
             photoOutput.isAppleProRAWEnabled = false
         }
-        if rawMode == .proRAWMax, let maxDim = device.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width * $0.height < $1.width * $1.height }) {
-            photoOutput.maxPhotoDimensions = maxDim
+        // Largest still the sensor delivers (8064×6048 = 48 MP on the Pro main camera).
+        // Only ProRAW Max asks for it; Bayer RAW and ProRAW 12 MP use the binned 12 MP readout.
+        let dims = device.activeFormat.supportedMaxPhotoDimensions.sorted { $0.width * $0.height < $1.width * $1.height }
+        if let target = rawMode == .proRAWMax ? dims.last : dims.first(where: { $0.width * $0.height >= 11_000_000 }) ?? dims.last {
+            photoOutput.maxPhotoDimensions = target
         }
         let formats = photoOutput.availableRawPhotoPixelFormatTypes
         if photoOutput.isAppleProRAWEnabled {
@@ -89,7 +92,9 @@ final class CameraService: NSObject, @unchecked Sendable {
         if rawFormat == nil {
             label = "HEIF · NO RAW"
         } else {
-            label = isProRAW ? (rawMode == .proRAWMax ? "PRORAW MAX" : "PRORAW") : "BAYER RAW"
+            let md = photoOutput.maxPhotoDimensions
+            let mp = Int((Double(md.width) * Double(md.height) / 1_000_000).rounded())
+            label = isProRAW ? "PRORAW \(mp) MP" : "BAYER RAW \(min(mp, 12)) MP"
         }
         return (.ready, label)
     }

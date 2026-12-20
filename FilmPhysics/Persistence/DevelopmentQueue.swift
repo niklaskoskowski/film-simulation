@@ -83,7 +83,7 @@ final class DevelopmentQueue {
 
     func estimate(for version: DevelopmentVersion) -> Double {
         let spm = store.stats.secondsPerMegapixel ?? 0.9
-        let full = Double(settings.workingLongEdge)
+        let full = Double(settings.estimateLongEdge)
         let preview = Double(AppSettings.fastLongEdge)
         let mp: (Double) -> Double = { $0 * $0 * 0.75 / 1_000_000 }
         if version.fastDevelop { return mp(preview) * spm + 1 }
@@ -95,7 +95,7 @@ final class DevelopmentQueue {
         if progress > 0.06, activeSeconds > 0.5 {
             let passRemaining = activeSeconds * (1 - progress) / progress
             if activePassIsPreview, !job.version.fastDevelop {
-                let full = Double(settings.workingLongEdge)
+                let full = Double(settings.estimateLongEdge)
                 return passRemaining + full * full * 0.75 / 1_000_000 * (store.stats.secondsPerMegapixel ?? 0.9)
             }
             return passRemaining
@@ -223,7 +223,7 @@ final class DevelopmentQueue {
                 sourceURL: store.originalURL(job.frame),
                 stock: current.stock,
                 parameters: current.parameters,
-                longEdge: fast ? AppSettings.fastLongEdge : settings.workingLongEdge,
+                longEdge: fast ? AppSettings.fastLongEdge : settings.developLongEdge,
                 outputJPEG: store.developed.appendingPathComponent(base + ".jpg"),
                 outputNegative: store.negatives.appendingPathComponent(base + "-neg.jpg"),
                 outputGrainData: store.grainData.appendingPathComponent(base + ".bin"),

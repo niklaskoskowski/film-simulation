@@ -11,7 +11,7 @@ enum RawCaptureMode: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .bayer: "Bayer RAW (DNG)"
         case .proRAW: "Apple ProRAW 12 MP"
-        case .proRAWMax: "Apple ProRAW Max"
+        case .proRAWMax: "Apple ProRAW Max (48 MP)"
         }
     }
 }
@@ -24,21 +24,34 @@ final class AppSettings {
     var defaultStockID: String { didSet { d.set(defaultStockID, forKey: "defaultStockID") } }
     /// 0 = use the stock's own balance.
     var defaultWhiteBalance: Float { didSet { d.set(defaultWhiteBalance, forKey: "defaultWhiteBalance") } }
-    var workingLongEdge: Int { didSet { d.set(workingLongEdge, forKey: "workingLongEdge") } }
+    /// Long edge for full development; `fullResolution` (0) = the original's own size.
+    var workingLongEdge: Int { didSet { d.set(workingLongEdge, forKey: "workingLongEdgeV2") } }
     var previewFirst: Bool { didSet { d.set(previewFirst, forKey: "previewFirst") } }
     var rawMode: RawCaptureMode { didSet { d.set(rawMode.rawValue, forKey: "rawMode") } }
     var showGrid: Bool { didSet { d.set(showGrid, forKey: "showGrid") } }
     var pauseWhenHot: Bool { didSet { d.set(pauseWhenHot, forKey: "pauseWhenHot") } }
 
     static let fastLongEdge = 1600
-    static let resolutionOptions = [2048, 3072, 4032, 6048]
+    static let fullResolution = 0
+    static let resolutionOptions = [fullResolution, 6048, 4032, 3072, 2048]
+    /// Metal's texture limit; "full resolution" means no downscaling below this.
+    static let maxTextureEdge = 16384
+
+    /// Long edge passed to the developer.
+    var developLongEdge: Int { workingLongEdge == Self.fullResolution ? Self.maxTextureEdge : workingLongEdge }
+    /// Long edge assumed for time estimates (48 MP main camera when developing at full size).
+    var estimateLongEdge: Int { workingLongEdge == Self.fullResolution ? 8064 : workingLongEdge }
+
+    static func resolutionLabel(_ edge: Int) -> String {
+        edge == fullResolution ? "Full sensor (no downscaling)" : "\(edge) px long edge"
+    }
 
     init() {
         defaultStockID = d.string(forKey: "defaultStockID") ?? FilmStock.ember640T.id
         defaultWhiteBalance = d.object(forKey: "defaultWhiteBalance") as? Float ?? 0
-        workingLongEdge = d.object(forKey: "workingLongEdge") as? Int ?? 4032
+        workingLongEdge = d.object(forKey: "workingLongEdgeV2") as? Int ?? Self.fullResolution
         previewFirst = d.object(forKey: "previewFirst") as? Bool ?? true
-        rawMode = RawCaptureMode(rawValue: d.string(forKey: "rawMode") ?? "") ?? .bayer
+        rawMode = RawCaptureMode(rawValue: d.string(forKey: "rawMode") ?? "") ?? .proRAWMax
         showGrid = d.object(forKey: "showGrid") as? Bool ?? true
         pauseWhenHot = d.object(forKey: "pauseWhenHot") as? Bool ?? true
     }
