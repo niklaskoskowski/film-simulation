@@ -46,6 +46,8 @@ final class CameraService: NSObject, @unchecked Sendable {
     private var rawMode: RawCaptureMode = .proRAWMax
     private var physicalLenses: [(stop: Float, device: AVCaptureDevice)] = []
     private var physicalStop: Float = 1
+    /// A camera that was just switched to needs a moment before its RAW data is valid.
+    private var lensSwitchedAt = Date.distantPast
 
     /// Any format of this camera delivers ≥ 40 MP stills (then the Camera app offers a 2× crop).
     static func has48MP(_ d: AVCaptureDevice) -> Bool {
@@ -218,6 +220,7 @@ final class CameraService: NSObject, @unchecked Sendable {
         if let input = try? AVCaptureDeviceInput(device: lens.device), session.canAddInput(input) {
             session.addInput(input)
             device = lens.device
+            lensSwitchedAt = Date()
             physicalStop = lens.stop
             zoomMultiplier = lens.stop
             validateOutput(for: lens.device)
@@ -397,9 +400,10 @@ final class CameraService: NSObject, @unchecked Sendable {
                 d.unlockForConfiguration()
             }
             self.pendingLock.withLock { self.pending[settings.uniqueID] = (completion, crop) }
-            // After un-zooming, let the pipeline settle on the full sensor before capturing.
-            if crop > 1 {
-                self.sessionQueue.asyncAfter(deadline: .now() + 0.2) {
+            // After un-zooming or a lens switch, let the camera settle before capturing.
+            let settle = max(crop > 1 ? 0.2 : 0, 1.0 - Date().timeIntervalSince(self.lensSwitchedAt))
+            if settle > 0 {
+                self.sessionQueue.asyncAfter(deadline: .now() + settle) {
                     self.photoOutput.capturePhoto(with: settings, delegate: self)
                 }
             } else {

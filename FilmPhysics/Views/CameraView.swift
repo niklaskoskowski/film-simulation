@@ -56,6 +56,11 @@ struct CameraView: View {
         }
         .task {
             camera.startOrientationUpdates()
+            // Remove capture-test files an earlier debug build left behind.
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: caches.path)) ?? [] where f.hasPrefix("captest-") {
+                try? FileManager.default.removeItem(at: caches.appendingPathComponent(f))
+            }
             await camera.configure(rawMode: settings.rawMode)
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-debugCaptureTest") {
@@ -64,7 +69,8 @@ struct CameraView: View {
                     try? await Task.sleep(for: .seconds(2.5))
                     print("CAPTURETEST zoom", z, "readout", camera.readout.zoom, "-> capturing")
                     camera.capture { photo in
-                        print("CAPTURETEST zoom", z, "ok raw:", photo.isRAW, "bytes:", photo.data.count)
+                        print("CAPTURETEST zoom", z, "ok raw:", photo.isRAW, "bytes:", photo.data.count, "crop:", photo.cropZoom,
+                              "corrupt:", SourceLoader.looksCorrupt(rawData: photo.data))
                     }
                     try? await Task.sleep(for: .seconds(5))
                 }
@@ -408,16 +414,30 @@ struct CameraView: View {
     private func shoot() {
         let look = self.look
         camera.capture { photo in
-            let type: SourceType = photo.isRAW ? .cameraRAW : .cameraProcessed
-            do {
-                try store.addFrame(data: photo.data, fileExtension: photo.fileExtension, sourceType: type,
-                                   stock: look.stock, parameters: look.parameters.reseeded(),
-                                   cropZoom: photo.cropZoom)
-                queue.poke()
-                if !photo.isRAW { show("No RAW on this camera · HEIF fallback") }
-            } catch {
-                show("Could not save frame")
+            Task {
+                if photo.isRAW {
+                    let data = photo.data
+                    let corrupt = await Task.detached(priority: .userInitiated) { SourceLoader.looksCorrupt(rawData: data) }.value
+                    if corrupt {
+                        show("Capture failed · please shoot again")
+                        return
+                    }
+                }
+                save(photo, look: look)
             }
+        }
+    }
+
+    private func save(_ photo: CapturedPhoto, look: Look) {
+        let type: SourceType = photo.isRAW ? .cameraRAW : .cameraProcessed
+        do {
+            try store.addFrame(data: photo.data, fileExtension: photo.fileExtension, sourceType: type,
+                               stock: look.stock, parameters: look.parameters.reseeded(),
+                               cropZoom: photo.cropZoom)
+            queue.poke()
+            if !photo.isRAW { show("No RAW on this camera · HEIF fallback") }
+        } catch {
+            show("Could not save frame")
         }
     }
 }

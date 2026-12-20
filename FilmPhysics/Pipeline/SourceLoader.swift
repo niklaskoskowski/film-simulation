@@ -88,6 +88,39 @@ enum SourceLoader {
         return (min(max(kelvin, 1800), 50000), tint)
     }
 
+    /// Detects sensor data that came out scrambled (a column/line pattern instead of an image),
+    /// as a RAW captured while a lens was still starting up can be. A real scene has similar
+    /// detail horizontally and vertically; the broken files are stripes in one direction only.
+    static func looksCorrupt(rawData: Data) -> Bool {
+        guard let raw = CIRAWFilter(imageData: rawData, identifierHint: "com.adobe.raw-image") else { return true }
+        let native = raw.nativeSize
+        // Fine enough to keep the stripes (they average out at small sizes): measured ratio
+        // ≈ 11 for a broken tele RAW, ≈ 1.1 for real scenes at this size.
+        raw.scaleFactor = Float(min(1, 1024 / max(native.width, native.height, 1)))
+        guard let img = raw.outputImage else { return true }
+        let w = Int(img.extent.width), h = Int(img.extent.height)
+        guard w > 8, h > 8 else { return false }
+        var px = [Float](repeating: 0, count: w * h * 4)
+        let ctx = CIContext(options: [.cacheIntermediates: false])
+        px.withUnsafeMutableBytes { p in
+            ctx.render(img, toBitmap: p.baseAddress!, rowBytes: w * 16, bounds: img.extent, format: .RGBAf,
+                       colorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+        }
+        func lum(_ x: Int, _ y: Int) -> Float {
+            let i = (y * w + x) * 4
+            return log(0.001 + max(0, 0.3 * px[i] + 0.6 * px[i + 1] + 0.1 * px[i + 2]))
+        }
+        var dx: Float = 0, dy: Float = 0
+        for y in 1..<h - 1 {
+            for x in 1..<w - 1 {
+                dx += abs(lum(x + 1, y) - lum(x, y))
+                dy += abs(lum(x, y + 1) - lum(x, y))
+            }
+        }
+        let ratio = max(dx, dy) / max(min(dx, dy), 1e-3)
+        return ratio > 3
+    }
+
     static func nativeLongEdge(url: URL) -> Int? {
         if isRAW(url: url), let raw = CIRAWFilter(imageURL: url) {
             return Int(max(raw.nativeSize.width, raw.nativeSize.height))
