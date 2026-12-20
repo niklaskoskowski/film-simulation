@@ -10,7 +10,8 @@ final class LookPreview {
     private(set) var busy = false
     private var task: Task<Void, Never>?
     private var lastKey: String?
-    private var proxy: (source: URL, exr: URL)?
+    /// Decoded source; the key includes what changes the RAW decode (light adaptation, film balance).
+    private var proxy: (key: String, exr: URL)?
 
     nonisolated static let longEdge = 900
 
@@ -28,16 +29,20 @@ final class LookPreview {
             busy = true
             defer { busy = false }
             let src: URL
-            if let proxy, proxy.source == source {
+            let filmK = FilmStock.stock(id: p.filmStockID).colorTemperatureKelvin
+            let adaptation = p.lightAdaptation
+            let proxyKey = "\(source.path)|\(adaptation)|\(filmK)"
+            if let proxy, proxy.key == proxyKey {
                 src = proxy.exr
             } else {
                 let exr = FileManager.default.temporaryDirectory.appendingPathComponent("look-proxy-\(UUID().uuidString).exr")
                 let ok = await Task.detached(priority: .userInitiated) {
-                    (try? dev.makePreviewProxy(source: source, longEdge: Self.longEdge, to: exr)) != nil
+                    (try? dev.makePreviewProxy(source: source, longEdge: Self.longEdge, lightAdaptation: adaptation,
+                                               filmKelvin: filmK, to: exr)) != nil
                 }.value
                 if ok {
                     if let old = proxy { try? FileManager.default.removeItem(at: old.exr) }
-                    proxy = (source, exr)
+                    proxy = (proxyKey, exr)
                 }
                 src = ok ? exr : source
             }
@@ -132,6 +137,12 @@ struct LookEditor: View {
                 SettingSlider(title: "Halation", value: $params.halationScale, range: 0...2.5, step: 0.05, origin: 1,
                               format: { String(format: "%.2f×", $0) })
             }
+            section("Light") {
+                SettingSlider(title: "Light filter", value: $params.lightAdaptation, range: 0...1, step: 0.05, origin: 0,
+                              format: { $0 == 0 ? "None" : "\(Int(($0 * 100).rounded()))%" })
+                Text("A correction filter on the lens, set from the light the camera measures. None = the film sees the real light (shade turns blue, lamps orange).")
+                    .font(.system(size: 12)).foregroundStyle(Theme.label)
+            }
             section(stock.isReversal ? "Projection" : "Scan") {
                 if !stock.isMono {
                     SettingSlider(title: "White balance", value: $params.scan.whiteBalanceKelvin, range: 2500...9000, step: 50,
@@ -161,6 +172,7 @@ struct LookEditor: View {
                 params.grainScale = keep.grainScale
                 params.halationScale = keep.halationScale
                 params.silverRetention = s.isMono || s.isReversal ? 0 : keep.silverRetention
+                params.lightAdaptation = keep.lightAdaptation
             }
             .presentationDetents([.large])
         }

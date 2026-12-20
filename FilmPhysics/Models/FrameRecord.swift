@@ -86,12 +86,18 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
     var pushStops: Float = 0
     /// Bleach bypass: fraction of developed silver left in the film (0…1).
     var silverRetention: Float = 0
+    /// Correction filter driven by the camera's light measurement (0 = film sees the
+    /// real light, 1 = fully corrected to the film's balance). See SourceLoader.
+    var lightAdaptation: Float = Self.defaultLightAdaptation
+    static let defaultLightAdaptation: Float = 0.8
 
     init(filmStockID: String, exposureEV: Float = 0, scan: ScanParameters, halationScale: Float = 1,
-         grainScale: Float = 1, seed: UInt32, pushStops: Float = 0, silverRetention: Float = 0) {
+         grainScale: Float = 1, seed: UInt32, pushStops: Float = 0, silverRetention: Float = 0,
+         lightAdaptation: Float = DevelopmentParameters.defaultLightAdaptation) {
         self.filmStockID = filmStockID; self.exposureEV = exposureEV; self.scan = scan
         self.halationScale = halationScale; self.grainScale = grainScale; self.seed = seed
         self.pushStops = pushStops; self.silverRetention = silverRetention
+        self.lightAdaptation = lightAdaptation
     }
 
     init(from decoder: Decoder) throws {
@@ -104,6 +110,8 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
         seed = try c.decodeIfPresent(UInt32.self, forKey: .seed) ?? 1
         pushStops = try c.decodeIfPresent(Float.self, forKey: .pushStops) ?? 0
         silverRetention = try c.decodeIfPresent(Float.self, forKey: .silverRetention) ?? 0
+        // Frames saved before this setting existed keep the fixed daylight decode.
+        lightAdaptation = try c.decodeIfPresent(Float.self, forKey: .lightAdaptation) ?? 0
     }
 
     static func defaults(for stock: FilmStock, seed: UInt32 = .random(in: 1...UInt32.max - 1)) -> DevelopmentParameters {

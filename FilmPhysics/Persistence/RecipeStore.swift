@@ -51,6 +51,18 @@ final class RecipeStore {
         url = base.appendingPathComponent("Recipes.json")
         if let data = try? Data(contentsOf: url), let list = try? JSONDecoder().decode([FilmRecipe].self, from: data) {
             recipes = list
+            // Recipes saved before the light filter existed get the new default once.
+            let flag = "recipesLightAdaptationV1"
+            if !UserDefaults.standard.bool(forKey: flag) {
+                UserDefaults.standard.set(true, forKey: flag)
+                for i in recipes.indices where recipes[i].name != "City Night" {
+                    recipes[i].parameters.lightAdaptation = DevelopmentParameters.defaultLightAdaptation
+                }
+                if !recipes.contains(where: { $0.name == "Everyday Street" }), let street = Self.starters.first {
+                    recipes.insert(street, at: 0)
+                }
+                save()
+            }
         } else {
             recipes = Self.starters
             save()
@@ -95,10 +107,12 @@ final class RecipeStore {
             return FilmRecipe(name: name, parameters: p)
         }
         return [
+            make("Everyday Street", .avenue400) { $0.halationScale = 1.15 },
             make("Golden Hour", .summer200N) { $0.exposureEV = 0.3; $0.scan.whiteBalanceKelvin = 6000; $0.scan.saturation = 1.12 },
             make("Overexposed Portrait", .studio160N) { $0.exposureEV = 1.0; $0.scan.contrast = 0.96 },
             make("Bleached Street", .street400N) { $0.pushStops = 1; $0.silverRetention = 0.6; $0.scan.saturation = 0.9 },
-            make("City Night", .ember640T) { $0.pushStops = 1; $0.halationScale = 1.2 },
+            // No light filter: tungsten film under daylight and street light keeps its cine-blue cast.
+            make("City Night", .ember640T) { $0.pushStops = 1; $0.halationScale = 1.2; $0.lightAdaptation = 0 },
             make("Vivid Landscape", .vivant50R) { $0.exposureEV = -0.3 },
             make("Archive", .archive64R) { $0.scan.whiteBalanceKelvin = 5900; $0.grainScale = 1.1 },
             make("Cinema Flat", .cine250D) { $0.scan.contrast = 0.85; $0.scan.saturation = 0.75 },

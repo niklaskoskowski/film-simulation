@@ -19,11 +19,13 @@ struct CameraReadout: Sendable, Equatable {
     var minBias: Float = -3
     var maxBias: Float = 3
     var lensPosition: Float = 0
+    var zoom: Float = 1
 }
 
 /// AVFoundation wrapper. All session work happens on `sessionQueue`.
 final class CameraService: NSObject, @unchecked Sendable {
-    enum Availability: Sendable { case unknown, unauthorized, unavailable, ready }
+    /// `busy`: the camera exists but could not be opened right now (in use, interrupted).
+    enum Availability: Sendable { case unknown, unauthorized, unavailable, busy, ready }
 
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "camera.session")
@@ -34,6 +36,10 @@ final class CameraService: NSObject, @unchecked Sendable {
 
     private(set) var rawFormat: OSType?
     private(set) var isProRAW = false
+    /// Lens stops in the familiar "0.5× / 1× / 2× / 5×" scale.
+    private(set) var lensStops: [Float] = [1]
+    /// device.videoZoomFactor × multiplier = displayed zoom (the ultra-wide is factor 1 = 0.5×).
+    private(set) var zoomMultiplier: Float = 1
 
     // MARK: Setup
 
@@ -56,15 +62,31 @@ final class CameraService: NSObject, @unchecked Sendable {
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         session.sessionPreset = .photo
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-              let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input), session.canAddOutput(photoOutput) else {
-            return (.unavailable, "")
+        // A virtual multi-camera device switches lenses by zoom factor (ultra-wide, wide, tele).
+        // Bayer RAW needs a single physical camera, so that mode stays on the main lens.
+        let types: [AVCaptureDevice.DeviceType] = rawMode == .bayer
+            ? [.builtInWideAngleCamera]
+            : [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
+        let found = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .back).devices
+        guard let device = types.lazy.compactMap({ t in found.first { $0.deviceType == t } }).first else {
+            return (.unavailable, "")  // really no back camera (simulator)
+        }
+        // Re-configuring must reuse what is already attached: a second
+        // canAddOutput(photoOutput) is false once it is in the session, which used
+        // to end in a wrong "no camera" screen.
+        let attached = session.inputs.compactMap { $0 as? AVCaptureDeviceInput }.contains { $0.device == device }
+        if !attached {
+            session.inputs.forEach { session.removeInput($0) }
+            guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
+                return (.busy, "")
+            }
+            session.addInput(input)
+        }
+        if !session.outputs.contains(photoOutput) {
+            guard session.canAddOutput(photoOutput) else { return (.busy, "") }
+            session.addOutput(photoOutput)
         }
         self.device = device
-        session.inputs.forEach { session.removeInput($0) }
-        session.addInput(input)
-        if !session.outputs.contains(photoOutput) { session.addOutput(photoOutput) }
         photoOutput.maxPhotoQualityPrioritization = .quality
 
         let wantsProRAW = rawMode != .bayer
@@ -87,6 +109,7 @@ final class CameraService: NSObject, @unchecked Sendable {
             rawFormat = formats.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
             isProRAW = false
         }
+        configureLenses(device)
         installSystemControls(device: device)
         let label: String
         if rawFormat == nil {
@@ -97,6 +120,32 @@ final class CameraService: NSObject, @unchecked Sendable {
             label = isProRAW ? "PRORAW \(mp) MP" : "BAYER RAW \(min(mp, 12)) MP"
         }
         return (.ready, label)
+    }
+
+    private func configureLenses(_ d: AVCaptureDevice) {
+        let switchOvers = d.virtualDeviceSwitchOverVideoZoomFactors.map { Float(truncating: $0) }
+        let hasUltraWide = d.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera }
+        zoomMultiplier = hasUltraWide ? 1 / (switchOvers.first ?? 2) : 1
+        let maxFactor = Float(min(d.maxAvailableVideoZoomFactor, 30))
+        var stops = [Float(d.minAvailableVideoZoomFactor)] + switchOvers
+        stops = stops.map { ($0 * zoomMultiplier * 10).rounded() / 10 }
+        // 2× from the centre of the 48 MP main sensor, as the Camera app offers it.
+        if !stops.contains(2), 2 / zoomMultiplier <= maxFactor { stops.append(2) }
+        lensStops = Array(Set(stops)).filter { $0 / zoomMultiplier <= maxFactor + 0.01 }.sorted()
+        if (try? d.lockForConfiguration()) != nil {
+            d.videoZoomFactor = CGFloat(max(Float(d.minAvailableVideoZoomFactor), 1 / zoomMultiplier))
+            d.unlockForConfiguration()
+        }
+    }
+
+    /// Displayed zoom (1 = main lens). Ramps smoothly when `animated`.
+    func setZoom(_ display: Float, animated: Bool) {
+        let mult = zoomMultiplier
+        withDevice { d in
+            let f = CGFloat(display / mult)
+            let clamped = min(max(f, d.minAvailableVideoZoomFactor), min(d.maxAvailableVideoZoomFactor, 30))
+            if animated { d.ramp(toVideoZoomFactor: clamped, withRate: 12) } else { d.videoZoomFactor = clamped }
+        }
     }
 
     /// Camera Control on supported iPhones: exposure bias + zoom.
@@ -123,7 +172,8 @@ final class CameraService: NSObject, @unchecked Sendable {
                              minExposure: d.activeFormat.minExposureDuration.seconds,
                              maxExposure: min(d.activeFormat.maxExposureDuration.seconds, 0.5),
                              minBias: d.minExposureTargetBias, maxBias: d.maxExposureTargetBias,
-                             lensPosition: d.lensPosition)
+                             lensPosition: d.lensPosition,
+                             zoom: Float(d.videoZoomFactor) * zoomMultiplier)
     }
 
     // MARK: Controls

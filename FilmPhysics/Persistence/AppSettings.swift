@@ -49,7 +49,16 @@ final class AppSettings {
     }
 
     init() {
-        defaultStockID = d.string(forKey: "defaultStockID") ?? FilmStock.meridian100R.id
+        // One-time move to the new everyday default film (the slide film was the old default).
+        var stockID = d.string(forKey: "defaultStockID") ?? FilmStock.avenue400.id
+        if !d.bool(forKey: "migratedDefaultToAvenue") {
+            d.set(true, forKey: "migratedDefaultToAvenue")
+            if stockID == FilmStock.meridian100R.id {
+                stockID = FilmStock.avenue400.id
+                d.set(stockID, forKey: "defaultStockID")
+            }
+        }
+        defaultStockID = stockID
         activeRecipeID = d.string(forKey: "activeRecipeID").flatMap(UUID.init(uuidString:))
         defaultWhiteBalance = d.object(forKey: "defaultWhiteBalance") as? Float ?? 0
         workingLongEdge = d.object(forKey: "workingLongEdgeV2") as? Int ?? Self.fullResolution

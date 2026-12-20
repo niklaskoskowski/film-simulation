@@ -35,10 +35,20 @@ final class CameraModel {
         formatLabel = label
         configuredMode = rawMode
         if a == .ready {
+            busyRetries = 0
             service.start()
             startPolling()
+        } else if a == .busy, busyRetries < 5 {
+            // Usually a short handover from another app or a phone call: try again.
+            busyRetries += 1
+            configuredMode = nil
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                await configure(rawMode: rawMode)
+            }
         }
     }
+    private var busyRetries = 0
 
     func stop() {
         service.stop()
@@ -47,6 +57,13 @@ final class CameraModel {
     }
 
     func resume() {
+        if availability == .busy || availability == .unknown {
+            // Try again, e.g. after another app released the camera.
+            let mode = configuredMode ?? .proRAWMax
+            configuredMode = nil
+            Task { await configure(rawMode: mode) }
+            return
+        }
         guard availability == .ready else { return }
         service.start()
         startPolling()
@@ -78,6 +95,24 @@ final class CameraModel {
         service.focus(at: devicePoint, lock: true)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
+
+    // MARK: Zoom
+
+    var lensStops: [Float] { service.lensStops }
+    private var pinchStart: Float?
+
+    func selectLens(_ display: Float) {
+        service.setZoom(display, animated: true)
+    }
+
+    func pinch(_ scale: CGFloat) {
+        if pinchStart == nil { pinchStart = readout.zoom }
+        let lo = lensStops.first ?? 1, hi = max(10, (lensStops.last ?? 1) * 2)
+        let z = min(max((pinchStart ?? 1) * Float(scale), lo), hi)
+        service.setZoom(z, animated: false)
+    }
+
+    func pinchEnded() { pinchStart = nil }
 
     func unlock() {
         locked = false

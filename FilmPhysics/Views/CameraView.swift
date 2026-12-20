@@ -160,6 +160,9 @@ struct CameraView: View {
             case .unavailable:
                 cameraOff(title: "Camera off", message: "No camera on this device. Import RAW, DNG or JPEG to develop.",
                           showSettings: false)
+            case .busy:
+                cameraOff(title: "Camera busy", message: "The camera is in use or was interrupted. It restarts automatically.",
+                          showSettings: false, retry: true)
             case .unknown:
                 Color.black
             }
@@ -198,11 +201,48 @@ struct CameraView: View {
                         .background(Color.black.opacity(0.7))
                         .padding(.bottom, 6)
                 }
+                if camera.availability == .ready, camera.lensStops.count > 1 {
+                    lensBar.padding(.bottom, 8)
+                }
                 evfReadout
             }
         }
         .aspectRatio(3.0 / 4.0, contentMode: .fit)
         .clipped()
+        .simultaneousGesture(
+            MagnifyGesture()
+                .onChanged { v in camera.pinch(v.magnification) }
+                .onEnded { _ in camera.pinchEnded() }
+        )
+    }
+
+    /// Lens stops like the Camera app; the active one shows the live zoom.
+    private var lensBar: some View {
+        let z = camera.readout.zoom
+        let active = camera.lensStops.last { z >= $0 - 0.05 } ?? camera.lensStops.first ?? 1
+        return HStack(spacing: 6) {
+            ForEach(camera.lensStops, id: \.self) { stop in
+                let isActive = stop == active
+                Button { camera.selectLens(stop) } label: {
+                    Text(isActive ? Self.zoomText(z) : Self.zoomText(stop, short: true))
+                        .font(Theme.mono(11, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(isActive ? Color.black : Theme.text)
+                        .frame(minWidth: 38, minHeight: 28)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(isActive ? Theme.text : Color.black.opacity(0.55)))
+                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isActive ? Color.clear : Theme.stroke, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Zoom \(Self.zoomText(stop))")
+            }
+        }
+    }
+
+    static func zoomText(_ z: Float, short: Bool = false) -> String {
+        let rounded = (z * 10).rounded() / 10
+        let s = rounded == rounded.rounded() ? String(format: "%.0f", rounded) : String(format: "%.1f", rounded)
+        let t = short && rounded < 1 ? String(s.dropFirst()) : s   // ".5" like the Camera app
+        return t + "×"
     }
 
     /// Bottom info line inside the finder, like an electronic viewfinder.
@@ -236,7 +276,7 @@ struct CameraView: View {
             .foregroundStyle(accent ? Theme.accent : Theme.text)
     }
 
-    private func cameraOff(title: String, message: String, showSettings: Bool) -> some View {
+    private func cameraOff(title: String, message: String, showSettings: Bool, retry: Bool = false) -> some View {
         ZStack {
             Theme.panel
             VStack(spacing: 12) {
@@ -251,6 +291,10 @@ struct CameraView: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
                     .buttonStyle(CameraButtonStyle(prominent: true))
+                }
+                if retry {
+                    Button("Retry") { camera.resume() }
+                        .buttonStyle(CameraButtonStyle(prominent: true))
                 }
                 Button("Import from Photos") { showPhotoPicker = true }
                     .buttonStyle(CameraButtonStyle())

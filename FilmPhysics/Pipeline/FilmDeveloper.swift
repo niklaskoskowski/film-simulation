@@ -153,7 +153,9 @@ final class FilmDeveloper: @unchecked Sendable {
         // Stage 0 — decode to linear scene RGB.
         control.onProgress(0.01, "Reading original")
         try await checkpoint()
-        let linear = try SourceLoader.linearImage(url: req.sourceURL, maxLongEdge: req.longEdge)
+        let linear = try SourceLoader.linearImage(url: req.sourceURL, maxLongEdge: req.longEdge,
+                                                  lightAdaptation: params.lightAdaptation,
+                                                  filmKelvin: stock.colorTemperatureKelvin)
         let width = Int(linear.extent.width), height = Int(linear.extent.height)
         let longEdge = max(width, height)
         let umPerPx = FilmFormat.micrometersPerPixel(longEdgePixels: longEdge)
@@ -274,8 +276,9 @@ final class FilmDeveloper: @unchecked Sendable {
     /// Synchronous helper for tests: runs the pipeline on a CIImage already in linear space.
     /// Decodes a source once into a small scene-linear EXR, so look previews do not
     /// decode the full RAW for every change.
-    func makePreviewProxy(source: URL, longEdge: Int, to url: URL) throws {
-        let linear = try SourceLoader.linearImage(url: source, maxLongEdge: longEdge)
+    func makePreviewProxy(source: URL, longEdge: Int, lightAdaptation: Float, filmKelvin: Float, to url: URL) throws {
+        let linear = try SourceLoader.linearImage(url: source, maxLongEdge: longEdge,
+                                                  lightAdaptation: lightAdaptation, filmKelvin: filmKelvin)
         try ciContext.writeOpenEXRRepresentation(of: linear, to: url, options: [:])
     }
 

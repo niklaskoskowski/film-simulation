@@ -232,7 +232,7 @@ extension FilmStock {
                     [0.00, 0.01, 0.01]
                 )
             ),
-            negativeMaskRGB: [0.86, 0.56, 0.34],
+            negativeMaskRGB: [0.60, 0.25, 0.12],
             scanWindowLogE: [-1.6, 1.9],
             scanDefaults: ScanParameters(exposureEV: 0, contrast: 1.12, blackPoint: 0.02, whitePoint: 1.0,
                                          saturation: 1.05, whiteBalanceKelvin: 3200),
@@ -286,7 +286,7 @@ extension FilmStock {
                     [0.10, 0.30, 1.00]    // blue layer gets most of the reflected light
                 )
             ),
-            negativeMaskRGB: [0.80, 0.60, 0.42],
+            negativeMaskRGB: [0.55, 0.27, 0.14],
             scanWindowLogE: [-1.6, 1.9],
             scanDefaults: ScanParameters(exposureEV: 0, contrast: 1.12, blackPoint: 0.02, whitePoint: 1.0,
                                          saturation: 1.05, whiteBalanceKelvin: 3200),
@@ -325,7 +325,7 @@ extension FilmStock {
                 radiusWeights: [0.5, 0.35, 0.15],
                 layerWeights: Matrix3x3([0.6, 0.3, 0.1], [0, 0, 0], [0, 0, 0])
             ),
-            negativeMaskRGB: [0.90, 0.90, 0.88],
+            negativeMaskRGB: [0.78, 0.78, 0.76],
             scanWindowLogE: [-1.4, 1.6],
             scanDefaults: ScanParameters(exposureEV: 0, contrast: 1.3, blackPoint: 0.04, whitePoint: 0.98,
                                          saturation: 0, whiteBalanceKelvin: 5500),

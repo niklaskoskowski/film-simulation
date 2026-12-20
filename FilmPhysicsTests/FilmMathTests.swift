@@ -307,4 +307,33 @@ struct StockToneTests {
         let p = try JSONDecoder().decode(DevelopmentParameters.self, from: Data(json.utf8))
         #expect(p.pushStops == 0 && p.silverRetention == 0 && p.scan.tint == 0 && p.seed == 42)
     }
+
+    /// The light filter: 0 keeps the daylight decode, 1 maps the measured light onto the
+    /// film's balance (shade → daylight film neutral, tungsten film under tungsten → daylight decode).
+    @Test func lightFilterMapsMeasuredLightToFilmBalance() {
+        let fixed = SourceLoader.decodeBalance(asShotKelvin: 7000, asShotTint: 5, adaptation: 0, filmKelvin: 5500)
+        #expect(abs(fixed.kelvin - 5500) < 1 && fixed.tint == 0)
+        let shade = SourceLoader.decodeBalance(asShotKelvin: 7000, asShotTint: 0, adaptation: 1, filmKelvin: 5500)
+        #expect(abs(shade.kelvin - 7000) < 5)
+        let tungstenFilm = SourceLoader.decodeBalance(asShotKelvin: 3200, asShotTint: 0, adaptation: 1, filmKelvin: 3200)
+        #expect(abs(tungstenFilm.kelvin - 5500) < 5)
+        let partial = SourceLoader.decodeBalance(asShotKelvin: 7000, asShotTint: 0, adaptation: 0.5, filmKelvin: 5500)
+        #expect(partial.kelvin > 5500 && partial.kelvin < 7000)
+    }
+
+    /// Faster films carry fewer, larger crystals: more grain from the same simulation.
+    @Test func fasterFilmsAreGrainier() {
+        func noise(_ stock: FilmStock) -> Float {
+            let p = DevelopmentParameters.defaults(for: stock, seed: 9)
+            let m = stock.layerModels(p)[1]
+            let v = (0..<300).map { i in
+                CrystalField.density(at: SIMD2(Float(i % 20) * 19.1, Float(i / 20) * 17.3), layer: m, pixelSigma: 6,
+                                     logExposure: { _ in 0 })
+            }
+            let mean = v.reduce(0, +) / Float(v.count)
+            return sqrt(v.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Float(v.count))
+        }
+        #expect(noise(.vivant50R) < noise(.studio160N))
+        #expect(noise(.studio160N) < noise(.avenue400))
+    }
 }

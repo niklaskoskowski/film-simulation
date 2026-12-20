@@ -7,6 +7,7 @@ import simd
 /// Names are our own; the families mirror classic analog film types.
 extension FilmStock {
     static let all: [FilmStock] = [
+        .avenue400,
         .meridian100R, .vivant50R, .aster100R, .archive64R,
         .studio160N, .street400N, .summer200N, .cine250D,
         .ember640T, .inverse640T,
@@ -14,21 +15,23 @@ extension FilmStock {
     ]
 
     static func stock(id: String) -> FilmStock {
-        all.first { $0.id == id } ?? .meridian100R
+        all.first { $0.id == id } ?? .avenue400
     }
 
     // MARK: Builders
 
-    /// Grain geometry by speed: faster emulsions have bigger crystals and dye clouds.
+    /// Grain geometry by speed: faster emulsions have bigger, fewer crystals and bigger
+    /// dye clouds. `sheets` = independent crystal sheets per layer (crystal count through
+    /// the layer): slow films pack more crystals, so their density fluctuates less.
     private struct Grain {
-        var cell: Float, radius: Float, spread: Float
+        var cell: Float, radius: Float, spread: Float, sheets: Float
         static func forISO(_ iso: Int) -> Grain {
             switch iso {
-            case ..<80: Grain(cell: 4.0, radius: 2.3, spread: 0.26)
-            case ..<150: Grain(cell: 4.5, radius: 2.6, spread: 0.28)
-            case ..<300: Grain(cell: 5.2, radius: 3.0, spread: 0.30)
-            case ..<500: Grain(cell: 5.8, radius: 3.4, spread: 0.32)
-            default: Grain(cell: 6.5, radius: 3.9, spread: 0.34)
+            case ..<80: Grain(cell: 4.0, radius: 2.3, spread: 0.26, sheets: 20)
+            case ..<150: Grain(cell: 4.5, radius: 2.6, spread: 0.28, sheets: 16)
+            case ..<300: Grain(cell: 5.2, radius: 3.0, spread: 0.30, sheets: 13)
+            case ..<500: Grain(cell: 5.8, radius: 3.4, spread: 0.32, sheets: 10)
+            default: Grain(cell: 6.5, radius: 3.9, spread: 0.34, sheets: 8)
             }
         }
     }
@@ -39,7 +42,7 @@ extension FilmStock {
         process: FilmProcess, kelvin: Float,
         matrix: Matrix3x3,
         curves: [CharacteristicCurve],   // R, G, B
-        antiHalation: Float, backReflection: Float = 0.5,
+        antiHalation: Float, backReflection: Float = 0.5, halationThreshold: Float = 2.2,
         mask: SIMD3<Float>, window: SIMD2<Float>, scan: ScanParameters
     ) -> FilmStock {
         let g = Grain.forISO(iso)
@@ -52,13 +55,14 @@ extension FilmStock {
             EmulsionLayer(channel: ch, depthMicrometers: depth, thicknessMicrometers: thick,
                           cellMicrometers: g.cell * k, crystalsPerCell: 3,
                           cloudRadiusMicrometers: g.radius * k, radiusSpread: g.spread + 0.02 * (k - 1) * 10,
-                          sizeSensitivity: 0.45, curve: curves[ch.rawValue], dyeDisplayRGB: dye)
+                          sizeSensitivity: 0.45, curve: curves[ch.rawValue], dyeDisplayRGB: dye,
+                          grainSheets: g.sheets)
         }
         var s = FilmStock(
             id: id, name: name, iso: iso, type: .color, summary: summary,
             colorTemperatureKelvin: kelvin, sensitivityMatrix: matrix, layers: layers,
             halation: HalationParameters(
-                threshold: 2.2, remjetFactor: antiHalation, backReflection: backReflection,
+                threshold: halationThreshold, remjetFactor: antiHalation, backReflection: backReflection,
                 radiiMicrometers: [70, 180, 420], radiusWeights: [0.45, 0.35, 0.20],
                 layerWeights: Matrix3x3([1.00, 0.30, 0.10], [0.10, 0.08, 0.02], [0.00, 0.01, 0.01])),
             negativeMaskRGB: mask, scanWindowLogE: window, scanDefaults: scan,
@@ -82,7 +86,23 @@ extension FilmStock {
     private static let slideBase: SIMD3<Float> = [0.92, 0.92, 0.91]
     /// Reversal mapping chosen so mid-grey projects at ≈18 % (see FilmPhysicsTests).
     private static let slideWindow: SIMD2<Float> = [-1.3, 0.7]
-    private static let orangeMask: SIMD3<Float> = [0.86, 0.56, 0.34]
+    /// Base + orange mask transmission of C-41 film (densities ≈ 0.22 / 0.60 / 0.92).
+    private static let orangeMask: SIMD3<Float> = [0.60, 0.25, 0.12]
+
+    // MARK: Default
+
+    /// Balanced everyday street negative: neutral grey, gentle warmth in skin and
+    /// highlights, medium contrast, ISO 400 grain and a thin anti-halation layer, so
+    /// street lights and bright windows get a soft red-orange glow.
+    static let avenue400 = colour(
+        id: "avenue400", name: "Avenue 400", iso: 400, family: "Negative · Street",
+        summary: "Balanced everyday film for the street. Neutral greys, natural skin, medium contrast, fine 400 grain and a soft halation glow around bright lights.",
+        process: .negative, kelvin: 5500,
+        matrix: Matrix3x3([0.95, 0.07, -0.02], [0.04, 0.92, 0.04], [-0.02, 0.09, 0.93]),
+        curves: negCurves(gamma: [0.63, 0.64, 0.63], speed: [-0.02, 0.0, 0.02]),
+        antiHalation: 0.45, backReflection: 0.5, halationThreshold: 2.4,
+        mask: orangeMask, window: [-1.65, 1.95],
+        scan: ScanParameters(contrast: 1.06, blackPoint: 0.025, saturation: 1.02, whiteBalanceKelvin: 5500))
 
     // MARK: Slide (reversal) films
 
@@ -165,7 +185,7 @@ extension FilmStock {
         process: .negative, kelvin: 5500,
         matrix: Matrix3x3([0.94, 0.08, -0.02], [0.06, 0.88, 0.06], [-0.01, 0.10, 0.91]),
         curves: negCurves(gamma: [0.50, 0.52, 0.52], speed: [0.0, 0.0, 0.0]),
-        antiHalation: 1.0, mask: [0.84, 0.54, 0.33], window: [-1.8, 2.1],
+        antiHalation: 1.0, mask: [0.58, 0.24, 0.115], window: [-1.8, 2.1],
         scan: ScanParameters(contrast: 0.92, blackPoint: 0.01, saturation: 0.82, whiteBalanceKelvin: 5500))
 
     // MARK: Black-and-white
@@ -181,7 +201,7 @@ extension FilmStock {
             layers: [EmulsionLayer(channel: .red, depthMicrometers: 7, thicknessMicrometers: 9,
                                    cellMicrometers: 4.6, crystalsPerCell: 3, cloudRadiusMicrometers: 2.9,
                                    radiusSpread: 0.30, sizeSensitivity: 0.5, curve: curve,
-                                   dyeDisplayRGB: [0.92, 0.92, 0.95])],
+                                   dyeDisplayRGB: [0.92, 0.92, 0.95], grainSheets: 16)],
             halation: HalationParameters(threshold: 2.6, remjetFactor: 0.85, backReflection: 0.45,
                                          radiiMicrometers: [60, 150, 360], radiusWeights: [0.5, 0.35, 0.15],
                                          layerWeights: Matrix3x3([0.6, 0.3, 0.1], [0, 0, 0], [0, 0, 0])),

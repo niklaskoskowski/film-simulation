@@ -24,17 +24,24 @@ enum SourceLoader {
 
     /// Returns a linear (extended linear sRGB working space) CIImage, oriented upright,
     /// scaled so its long edge is ≤ `maxLongEdge`.
-    static func linearImage(url: URL, maxLongEdge: Int) throws -> CIImage {
+    /// - Parameters:
+    ///   - lightAdaptation: 0 = the film sees the real light (fixed daylight decode, as film does:
+    ///     shade turns blue, tungsten orange). 1 = a correction filter on the lens that fully matches
+    ///     the light measured by the camera to the film's balance. In between = a partial filter.
+    ///   - filmKelvin: colour temperature the film is balanced for.
+    static func linearImage(url: URL, maxLongEdge: Int, lightAdaptation: Float = 0, filmKelvin: Float = 5500) throws -> CIImage {
         var image: CIImage?
         if isRAW(url: url), let raw = CIRAWFilter(imageURL: url) {
             // Keep the decode as close to sensor-linear as Core Image allows:
-            // no boost (tone curve), no local tone mapping, fixed daylight balance
-            // so tungsten film renders tungsten light the way film would.
+            // no boost (tone curve), no local tone mapping.
+            let asShotK = raw.neutralTemperature, asShotTint = raw.neutralTint
             raw.boostAmount = 0
             raw.localToneMapAmount = 0
             raw.isGamutMappingEnabled = false
-            raw.neutralTemperature = 5500
-            raw.neutralTint = 0
+            let wb = decodeBalance(asShotKelvin: asShotK, asShotTint: asShotTint,
+                                   adaptation: lightAdaptation, filmKelvin: filmKelvin)
+            raw.neutralTemperature = wb.kelvin
+            raw.neutralTint = wb.tint
             let native = raw.nativeSize
             let longEdge = max(native.width, native.height)
             if longEdge > CGFloat(maxLongEdge) {
@@ -57,6 +64,19 @@ enum SourceLoader {
         // Integral extent for texture rendering.
         let w = floor(img.extent.width), h = floor(img.extent.height)
         return img.cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
+    }
+
+    /// Neutral point for the RAW decode, in mireds (filters add in mireds):
+    /// daylight decode + a fraction of the filter that maps the measured light onto the film's balance.
+    static func decodeBalance(asShotKelvin: Float, asShotTint: Float, adaptation: Float, filmKelvin: Float)
+        -> (kelvin: Float, tint: Float) {
+        let a = max(0, min(1, adaptation))
+        guard asShotKelvin.isFinite, asShotKelvin > 1000 else { return (5500, 0) }
+        let mired = { (k: Float) in 1_000_000 / k }
+        let m = mired(5500) + a * (mired(min(max(asShotKelvin, 1800), 20000)) - mired(filmKelvin))
+        let kelvin = 1_000_000 / max(m, 20)
+        let tint = asShotTint.isFinite ? a * asShotTint : 0
+        return (min(max(kelvin, 1800), 50000), tint)
     }
 
     static func nativeLongEdge(url: URL) -> Int? {

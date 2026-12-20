@@ -202,7 +202,10 @@ struct FrameDetailView: View {
 
     private var modePicker: some View {
         HStack {
-            UnderlineTabs(items: ViewMode.allCases.map { ($0, $0.rawValue) }, selection: $viewMode)
+            // A slide's film is already a positive: call it what it is.
+            UnderlineTabs(items: ViewMode.allCases.map { m in
+                (m, m == .negative && (version?.stock.isReversal ?? false) ? "Slide" : m.rawValue)
+            }, selection: $viewMode)
         }
         .overlay(alignment: .bottom) {
             if viewMode == .developed {
