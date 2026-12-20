@@ -54,7 +54,10 @@ struct CameraView: View {
                     .padding(.top, 64)
             }
         }
-        .task { await camera.configure(rawMode: settings.rawMode) }
+        .task {
+            camera.startOrientationUpdates()
+            await camera.configure(rawMode: settings.rawMode)
+        }
         .onChange(of: settings.rawMode) { _, mode in Task { await camera.configure(rawMode: mode) } }
         .onChange(of: route) { _, r in
             if r == nil, !showFilmMenu { camera.resume() } else if r != nil { camera.stop() }
@@ -228,6 +231,7 @@ struct CameraView: View {
                         .font(Theme.mono(11, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(isActive ? Color.black : Theme.text)
+                        .rotationEffect(.degrees(camera.uiRotation))
                         .frame(minWidth: 38, minHeight: 28)
                         .background(RoundedRectangle(cornerRadius: 3).fill(isActive ? Theme.text : Color.black.opacity(0.55)))
                         .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isActive ? Color.clear : Theme.stroke, lineWidth: 0.5))
@@ -310,6 +314,7 @@ struct CameraView: View {
             Button { camera.manual.toggle() } label: {
                 VStack(spacing: 2) {
                     Text(camera.manual ? "M" : "A")
+                        .rotationEffect(.degrees(camera.uiRotation))
                         .font(Theme.mono(18, weight: .bold))
                         .foregroundStyle(camera.manual ? Theme.accent : Theme.text)
                     TechLabel("Mode")
@@ -352,7 +357,7 @@ struct CameraView: View {
                 detailFrameID = nil
                 route = .lightTable
             } label: {
-                LastFrameThumb()
+                LastFrameThumb().rotationEffect(.degrees(camera.uiRotation))
             }
             .accessibilityLabel("Light table")
             Spacer()
@@ -378,6 +383,7 @@ struct CameraView: View {
                         .font(.system(size: 18, weight: .light))
                     TechLabel("Import")
                 }
+                .rotationEffect(.degrees(camera.uiRotation))
                 .frame(width: 58, height: 58)
                 .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
                 .foregroundStyle(Theme.text)

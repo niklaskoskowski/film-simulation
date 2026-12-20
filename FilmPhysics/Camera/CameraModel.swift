@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import CoreMotion
 import Observation
 import SwiftUI
 import UIKit
@@ -25,6 +26,43 @@ final class CameraModel {
     var lastError: String?
     private var pollTask: Task<Void, Never>?
     private var configuredMode: RawCaptureMode?
+
+    // MARK: Orientation
+    // Read from gravity, so it works with the UI locked to portrait and with the
+    // system rotation lock on. 90 = portrait (AVFoundation's capture angle).
+    private(set) var captureAngle: CGFloat = 90
+    /// How far small controls turn to stay upright (degrees).
+    var uiRotation: Double {
+        switch captureAngle {
+        case 0: 90
+        case 180: -90
+        case 270: 180
+        default: 0
+        }
+    }
+    private let motion = CMMotionManager()
+
+    func startOrientationUpdates() {
+        guard motion.isAccelerometerAvailable, !motion.isAccelerometerActive else { return }
+        motion.accelerometerUpdateInterval = 0.2
+        motion.startAccelerometerUpdates(to: .main) { [weak self] data, _ in
+            guard let a = data?.acceleration else { return }
+            MainActor.assumeIsolated { self?.updateOrientation(x: a.x, y: a.y, z: a.z) }
+        }
+    }
+
+    private func updateOrientation(x: Double, y: Double, z: Double) {
+        guard abs(z) < 0.85 else { return }          // lying flat: keep the last orientation
+        let angle: CGFloat
+        if abs(x) > abs(y) + 0.2 {
+            angle = x < 0 ? 0 : 180                  // landscape, home side right / left
+        } else if abs(y) > abs(x) + 0.2 {
+            angle = y < 0 ? 90 : 270                 // portrait / upside down
+        } else {
+            return                                   // near the diagonal: hysteresis
+        }
+        if angle != captureAngle { withAnimation(.easeOut(duration: 0.25)) { captureAngle = angle } }
+    }
 
     var hasRAW: Bool { service.rawFormat != nil }
 
@@ -102,7 +140,7 @@ final class CameraModel {
     private var pinchStart: Float?
 
     func selectLens(_ display: Float) {
-        service.setZoom(display, animated: true)
+        service.setZoom(display, animated: true, switchLens: true)
     }
 
     func pinch(_ scale: CGFloat) {
@@ -129,7 +167,7 @@ final class CameraModel {
             try? await Task.sleep(for: .milliseconds(120))
             self.flash = false
         }
-        service.capture { photo in
+        service.capture(rotationAngle: captureAngle) { photo in
             Task { @MainActor in
                 self.isCapturing = false
                 if let photo { onPhoto(photo) } else { self.lastError = "Capture failed" }

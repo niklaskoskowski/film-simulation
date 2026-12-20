@@ -40,6 +40,34 @@ final class CameraService: NSObject, @unchecked Sendable {
     private(set) var lensStops: [Float] = [1]
     /// device.videoZoomFactor × multiplier = displayed zoom (the ultra-wide is factor 1 = 0.5×).
     private(set) var zoomMultiplier: Float = 1
+    /// Bayer RAW works only per physical camera: lenses are switched by swapping the input.
+    private var rawMode: RawCaptureMode = .proRAWMax
+    private var physicalLenses: [(stop: Float, device: AVCaptureDevice)] = []
+    private var physicalStop: Float = 1
+
+    /// Any format of this camera delivers ≥ 40 MP stills (then the Camera app offers a 2× crop).
+    static func has48MP(_ d: AVCaptureDevice) -> Bool {
+        d.formats.contains { f in f.supportedMaxPhotoDimensions.contains { Int($0.width) * Int($0.height) >= 40_000_000 } }
+    }
+
+    /// Physical back cameras with their zoom relative to the main camera, from the field of view.
+    static func discoverPhysicalLenses() -> [(stop: Float, device: AVCaptureDevice)] {
+        let devs = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInUltraWideCamera, .builtInWideAngleCamera, .builtInTelephotoCamera],
+            mediaType: .video, position: .back).devices
+        guard let wide = devs.first(where: { $0.deviceType == .builtInWideAngleCamera }) else {
+            return devs.prefix(1).map { (1, $0) }
+        }
+        func halfTan(_ d: AVCaptureDevice) -> Float { tan(d.activeFormat.videoFieldOfView * .pi / 360) }
+        return devs.map { d in
+            if d == wide { return (Float(1), d) }
+            let r = halfTan(wide) / max(halfTan(d), 1e-3)
+            // Half-stop names like the Camera app (the measured FOV ratio of the ultra-wide is ≈0.6).
+            let stop = max(0.5, (r * 2).rounded() / 2)
+            return (stop, d)
+        }
+        .sorted { $0.stop < $1.stop }
+    }
 
     // MARK: Setup
 
@@ -63,13 +91,24 @@ final class CameraService: NSObject, @unchecked Sendable {
         defer { session.commitConfiguration() }
         session.sessionPreset = .photo
         // A virtual multi-camera device switches lenses by zoom factor (ultra-wide, wide, tele).
-        // Bayer RAW needs a single physical camera, so that mode stays on the main lens.
-        let types: [AVCaptureDevice.DeviceType] = rawMode == .bayer
-            ? [.builtInWideAngleCamera]
-            : [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
-        let found = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .back).devices
-        guard let device = types.lazy.compactMap({ t in found.first { $0.deviceType == t } }).first else {
-            return (.unavailable, "")  // really no back camera (simulator)
+        // Bayer RAW needs a single physical camera: there each lens is its own device.
+        self.rawMode = rawMode
+        let device: AVCaptureDevice
+        if rawMode == .bayer {
+            physicalLenses = Self.discoverPhysicalLenses()
+            guard let chosen = physicalLenses.first(where: { $0.stop == physicalStop })
+                    ?? physicalLenses.first(where: { $0.stop == 1 }) ?? physicalLenses.first else {
+                return (.unavailable, "")
+            }
+            physicalStop = chosen.stop
+            device = chosen.device
+        } else {
+            let types: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
+            let found = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .back).devices
+            guard let d = types.lazy.compactMap({ t in found.first { $0.deviceType == t } }).first else {
+                return (.unavailable, "")  // really no back camera (simulator)
+            }
+            device = d
         }
         // Re-configuring must reuse what is already attached: a second
         // canAddOutput(photoOutput) is false once it is in the session, which used
@@ -123,6 +162,10 @@ final class CameraService: NSObject, @unchecked Sendable {
     }
 
     private func configureLenses(_ d: AVCaptureDevice) {
+        if rawMode == .bayer {
+            configurePhysicalLenses(d)
+            return
+        }
         let switchOvers = d.virtualDeviceSwitchOverVideoZoomFactors.map { Float(truncating: $0) }
         let hasUltraWide = d.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera }
         zoomMultiplier = hasUltraWide ? 1 / (switchOvers.first ?? 2) : 1
@@ -134,8 +177,7 @@ final class CameraService: NSObject, @unchecked Sendable {
         // A 48 MP telephoto also gets its centre crop (e.g. 4× → 8×), like the Camera app.
         if let tele = d.constituentDevices.first(where: { $0.deviceType == .builtInTelephotoCamera }),
            let teleStop = switchOvers.last.map({ ($0 * zoomMultiplier * 10).rounded() / 10 }),
-           let dims = tele.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width * $0.height < $1.width * $1.height }),
-           Int(dims.width) * Int(dims.height) >= 40_000_000 {
+           Self.has48MP(tele) {
             let crop = teleStop * 2
             if crop / zoomMultiplier <= maxFactor { stops.append(crop) }
         }
@@ -150,8 +192,59 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
     }
 
+    private func configurePhysicalLenses(_ d: AVCaptureDevice) {
+        zoomMultiplier = physicalStop
+        var stops = physicalLenses.map(\.stop)
+        if !stops.contains(2), stops.contains(1) { stops.append(2) }  // centre crop of the main camera
+        if let tele = physicalLenses.last, tele.stop > 2, Self.has48MP(tele.device) {
+            stops.append(tele.stop * 2)
+        }
+        lensStops = Array(Set(stops)).sorted()
+        #if DEBUG
+        print("FilmPhysics physical lenses:", physicalLenses.map { ($0.stop, $0.device.deviceType.rawValue) }, "stops:", lensStops)
+        #endif
+        if (try? d.lockForConfiguration()) != nil {
+            d.videoZoomFactor = 1
+            d.unlockForConfiguration()
+        }
+    }
+
+    /// Bayer mode: move the session to another physical camera (on the session queue).
+    private func switchPhysicalLens(to lens: (stop: Float, device: AVCaptureDevice)) {
+        session.beginConfiguration()
+        session.inputs.forEach { session.removeInput($0) }
+        if let input = try? AVCaptureDeviceInput(device: lens.device), session.canAddInput(input) {
+            session.addInput(input)
+            device = lens.device
+            physicalStop = lens.stop
+            zoomMultiplier = lens.stop
+            rawFormat = photoOutput.availableRawPhotoPixelFormatTypes.first { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }
+        } else if let old = device, let input = try? AVCaptureDeviceInput(device: old), session.canAddInput(input) {
+            session.addInput(input)
+        }
+        session.commitConfiguration()
+        if let d = device { installSystemControls(device: d) }
+    }
+
     /// Displayed zoom (1 = main lens). Ramps smoothly when `animated`.
-    func setZoom(_ display: Float, animated: Bool) {
+    /// In Bayer mode a lens button (`switchLens`) moves to the matching physical camera.
+    func setZoom(_ display: Float, animated: Bool, switchLens: Bool = false) {
+        if rawMode == .bayer {
+            sessionQueue.async {
+                if switchLens {
+                    let candidates = self.physicalLenses.filter { $0.stop <= display + 0.01 }
+                    if let lens = candidates.last ?? self.physicalLenses.first, lens.stop != self.physicalStop {
+                        self.switchPhysicalLens(to: lens)
+                    }
+                }
+                guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
+                let f = CGFloat(display / self.zoomMultiplier)
+                let clamped = min(max(f, d.minAvailableVideoZoomFactor), min(d.maxAvailableVideoZoomFactor, 30))
+                if animated { d.ramp(toVideoZoomFactor: clamped, withRate: 12) } else { d.videoZoomFactor = clamped }
+                d.unlockForConfiguration()
+            }
+            return
+        }
         let mult = zoomMultiplier
         withDevice { d in
             let f = CGFloat(display / mult)
@@ -251,8 +344,13 @@ final class CameraService: NSObject, @unchecked Sendable {
 
     // MARK: Capture
 
-    func capture(completion: @escaping @Sendable (CapturedPhoto?) -> Void) {
+    /// - Parameter rotationAngle: how the phone is held (0/90/180/270, AVFoundation convention),
+    ///   written into the file's orientation so landscape shots come out upright.
+    func capture(rotationAngle: CGFloat, completion: @escaping @Sendable (CapturedPhoto?) -> Void) {
         sessionQueue.async {
+            if let c = self.photoOutput.connection(with: .video), c.isVideoRotationAngleSupported(rotationAngle) {
+                c.videoRotationAngle = rotationAngle
+            }
             let settings: AVCapturePhotoSettings
             if let raw = self.rawFormat {
                 settings = AVCapturePhotoSettings(rawPixelFormatType: raw)
