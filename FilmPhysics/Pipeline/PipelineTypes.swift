@@ -31,6 +31,10 @@ struct LayerGPU {
     var count: UInt32
     var layerSeed: UInt32
     var channel: UInt32
+    var fluctuation: Float = 1
+    var range: Float = 0
+    var meanMu: Float = 0
+    var meanSigma: Float = 1
 
     init(_ m: LayerModel) {
         cell = m.cell
@@ -45,6 +49,10 @@ struct LayerGPU {
         count = UInt32(m.count)
         layerSeed = m.layerSeed
         channel = UInt32(m.channel)
+        fluctuation = m.fluctuation
+        range = m.range
+        meanMu = m.meanThresholdMu
+        meanSigma = m.meanThresholdSigma
     }
 
     static let empty = LayerGPU(cell: 1, radiusMean: 1, spread: 0, mu: 0, sigma: 1, sizeShift: 0,

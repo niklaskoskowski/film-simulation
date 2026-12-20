@@ -133,6 +133,9 @@ struct LayerModel: Sendable {
     var layerSeed: UInt32
     var depth: Float
     var thickness: Float
+    /// Scale of the stochastic part of the density (1/√sheets).
+    var fluctuation: Float
+    var range: Float
 
     init(layer: EmulsionLayer, grainScale: Float, seed: UInt32) {
         let g = max(0.4, min(3, grainScale))
@@ -148,11 +151,26 @@ struct LayerModel: Sendable {
         layerSeed = FilmMath.layerSeed(seed: seed, channel: layer.channel.rawValue)
         depth = layer.depthMicrometers
         thickness = layer.thicknessMicrometers
+        fluctuation = 1 / sqrt(max(1, layer.grainSheets))
+        range = layer.curve.range
         // Full development must give `range` on average:
         // ρ · A · 2π · E[r²] = range, E[r²] = r̄² · exp(2 s²) for log-normal sizes.
         let rho = Float(count) / (cell * cell)
         let meanR2 = radiusMean * radiusMean * exp(2 * spread * spread)
         amplitude = layer.curve.range / (rho * 2 * .pi * meanR2)
+    }
+
+    /// Expected density above base of an infinite sheet at uniform exposure.
+    /// Each crystal contributes ∝ r², so its threshold is averaged with r² weights:
+    /// with g ~ N(0,1), r² e^{…} reweights g to N(2s, 1) and the size-dependent
+    /// threshold shift becomes gaussian with mean μT and spread σT.
+    var meanThresholdMu: Float { mu - 2 * sizeShift * spread * 2 * spread / log(10) }
+    var meanThresholdSigma: Float {
+        let st = 2 * sizeShift * spread / log(10)
+        return sqrt(sigma * sigma + st * st)
+    }
+    func expectedDevelopedDensity(logE: Float) -> Float {
+        range * FilmMath.normalCDF((logE - meanThresholdMu) / meanThresholdSigma)
     }
 
     /// Largest radius we consider when gathering neighbours (≈ +2σ of the size distribution).
@@ -219,6 +237,7 @@ enum CrystalField {
                 }
             }
         }
-        return layer.dMin + d
+        let mean = layer.expectedDevelopedDensity(logE: logExposure(p))
+        return layer.dMin + mean + layer.fluctuation * (d - mean)
     }
 }

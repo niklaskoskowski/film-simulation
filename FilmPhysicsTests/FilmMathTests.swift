@@ -124,6 +124,25 @@ struct FilmMathTests {
         }
     }
 
+    @Test func moreSheetsReduceGrainButKeepTheMean() {
+        func stats(sheets: Float) -> (mean: Float, sd: Float) {
+            var layer = FilmStock.ember640T.layers[1]
+            layer.grainSheets = sheets
+            let model = LayerModel(layer: layer, grainScale: 1, seed: 7)
+            var v: [Float] = []
+            for i in 0..<400 {
+                let p = SIMD2<Float>(Float(i % 20) * 23.1, Float(i / 20) * 19.7)
+                v.append(CrystalField.density(at: p, layer: model, pixelSigma: 5, logExposure: { _ in 0 }))
+            }
+            let m = v.reduce(0, +) / Float(v.count)
+            let sd = sqrt(v.map { ($0 - m) * ($0 - m) }.reduce(0, +) / Float(v.count))
+            return (m, sd)
+        }
+        let one = stats(sheets: 1), sixteen = stats(sheets: 16)
+        #expect(abs(one.mean - sixteen.mean) < 0.05)
+        #expect(abs(sixteen.sd / one.sd - 0.25) < 0.03)
+    }
+
     @Test func grainVariesBetweenShadowsAndHighlights() {
         let layer = FilmStock.ember640T.layers[1]
         let model = LayerModel(layer: layer, grainScale: 1, seed: 5)

@@ -33,6 +33,10 @@ struct LayerGPU {
     uint count;
     uint layerSeed;
     uint channel;
+    float fluctuation;     // 1/sqrt(independent crystal sheets)
+    float range;           // full-development density
+    float meanMu;          // r²-weighted mean threshold (log10 E)
+    float meanSigma;       // spread of that threshold incl. size sensitivity
 };
 
 struct DevelopUniforms {
@@ -65,6 +69,11 @@ inline uint pcg(uint v) {
     uint state = v * 747796405u + 2891336453u;
     uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
     return (word >> 22u) ^ word;
+}
+
+// Standard normal CDF (logistic approximation, |error| < 2e-4).
+inline float normcdf(float x) {
+    return 1.0 / (1.0 + exp(-1.5976 * x * (1.0 + 0.04417 * x * x)));
 }
 
 inline float unitf(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
@@ -188,7 +197,11 @@ inline float layerDensity(float2 p, constant LayerGPU &L, float pixelSigma, floa
             }
         }
     }
-    return L.dMin + d;
+    // One rendered sheet stands for `sheets` independent ones: keep the exact
+    // expected density and scale only the fluctuation by 1/sqrt(sheets).
+    float logEp = log10(max(exposure.sample(s, p / umPerPixel)[L.channel], 1e-6));
+    float mean = L.range * normcdf((logEp - L.meanMu) / L.meanSigma);
+    return L.dMin + mean + L.fluctuation * (d - mean);
 }
 
 kernel void developKernel(texture2d<float, access::sample> exposure [[texture(0)]],

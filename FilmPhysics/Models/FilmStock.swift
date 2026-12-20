@@ -79,6 +79,10 @@ struct EmulsionLayer: Codable, Hashable, Sendable {
     var curve: CharacteristicCurve
     /// Colour of this record in the positive (used by the microscope legend).
     var dyeDisplayRGB: SIMD3<Float>
+    /// A real layer is many crystals thick. The simulation renders one sheet of
+    /// crystals; `grainSheets` independent sheets average together, so the
+    /// density fluctuation shrinks by 1/√grainSheets while the mean is unchanged.
+    var grainSheets: Float = 12
 }
 
 struct HalationParameters: Codable, Hashable, Sendable {
