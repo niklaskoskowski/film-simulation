@@ -235,7 +235,7 @@ extension FilmStock {
             negativeMaskRGB: [0.60, 0.25, 0.12],
             scanWindowLogE: [-1.6, 1.9],
             scanDefaults: ScanParameters(exposureEV: 0, contrast: 1.12, blackPoint: 0.02, whitePoint: 1.0,
-                                         saturation: 1.05, whiteBalanceKelvin: 3200),
+                                         saturation: 0.95, whiteBalanceKelvin: 3200),
             accentRGB: [0.96, 0.55, 0.22]
         )
         s.family = "Negative · Tungsten cine"
@@ -289,7 +289,7 @@ extension FilmStock {
             negativeMaskRGB: [0.55, 0.27, 0.14],
             scanWindowLogE: [-1.6, 1.9],
             scanDefaults: ScanParameters(exposureEV: 0, contrast: 1.12, blackPoint: 0.02, whitePoint: 1.0,
-                                         saturation: 1.05, whiteBalanceKelvin: 3200),
+                                         saturation: 0.95, whiteBalanceKelvin: 3200),
             accentRGB: [0.30, 0.72, 1.0]
         )
         s.family = "Negative · Experimental"

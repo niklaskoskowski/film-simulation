@@ -19,8 +19,9 @@ struct FrameDetailView: View {
     @State private var showScan = false
     @State private var showMicroscope = false
     @State private var confirmDelete = false
-    @State private var shareItems: [URL] = []
-    @State private var showShare = false
+    /// Item-driven, so the sheet is built with the files (an isPresented sheet could open
+    /// with the previous, empty list and showed a blank share sheet).
+    @State private var share: ShareItem?
     @State private var exportBusy: String?
     @State private var message: String?
 
@@ -86,7 +87,9 @@ struct FrameDetailView: View {
                 GrainMicroscopeView(frame: frame, version: version, image: developedImage)
             }
         }
-        .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
+        .sheet(item: $share) { item in
+            ShareSheet(items: item.urls).presentationDetents([.medium, .large])
+        }
         .confirmationDialog("Delete this frame and all developed versions? The original is removed from FilmPhysics.",
                             isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete frame", role: .destructive) {
@@ -406,16 +409,14 @@ struct FrameDetailView: View {
 
     private func shareJPEG() {
         guard let v = version, let url = store.developedURL(v), let copy = tempCopy(url, name: exportBaseName + ".jpg") else { return }
-        shareItems = [copy]
-        showShare = true
+        share = ShareItem(urls: [copy])
     }
 
     private func shareOriginal() {
         guard let f = frame else { return }
         let ext = (f.originalFileName as NSString).pathExtension
         guard let copy = tempCopy(store.originalURL(f), name: exportBaseName + "-original." + ext) else { return }
-        shareItems = [copy]
-        showShare = true
+        share = ShareItem(urls: [copy])
     }
 
     private func saveToPhotos() {
@@ -447,13 +448,17 @@ struct FrameDetailView: View {
         do {
             _ = try await Task.detached { try await dev.develop(req, control: control) }.value
             exportBusy = nil
-            shareItems = [out]
-            showShare = true
+            share = ShareItem(urls: [out])
         } catch {
             exportBusy = nil
             flash("TIFF export failed")
         }
     }
+}
+
+struct ShareItem: Identifiable {
+    let id = UUID()
+    let urls: [URL]
 }
 
 struct ShareSheet: UIViewControllerRepresentable {

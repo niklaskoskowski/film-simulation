@@ -102,7 +102,7 @@ extension FilmStock {
         curves: negCurves(gamma: [0.63, 0.64, 0.63], speed: [-0.02, 0.0, 0.02]),
         antiHalation: 0.45, backReflection: 0.5, halationThreshold: 2.4,
         mask: orangeMask, window: [-1.65, 1.95],
-        scan: ScanParameters(contrast: 1.06, blackPoint: 0.025, saturation: 1.02, whiteBalanceKelvin: 5500))
+        scan: ScanParameters(contrast: 1.0, blackPoint: 0.025, saturation: 0.92, whiteBalanceKelvin: 5500))
 
     // MARK: Slide (reversal) films
 
@@ -114,7 +114,7 @@ extension FilmStock {
         matrix: Matrix3x3([1.04, -0.05, 0.01], [-0.04, 1.06, -0.02], [0.00, -0.06, 1.06]),
         curves: slideCurves(gamma: [1.60, 1.60, 1.62], speed: [-0.35, -0.35, -0.34]),
         antiHalation: 0.92, mask: slideBase, window: slideWindow,
-        scan: ScanParameters(contrast: 1.0, saturation: 1.0, whiteBalanceKelvin: 5500))
+        scan: ScanParameters(contrast: 1.0, saturation: 0.92, whiteBalanceKelvin: 5500))
 
     /// Vivid slide film: interlayer inhibition separates the records strongly.
     static let vivant50R = colour(
@@ -124,7 +124,7 @@ extension FilmStock {
         matrix: Matrix3x3([1.20, -0.17, -0.03], [-0.11, 1.22, -0.11], [-0.02, -0.17, 1.19]),
         curves: slideCurves(gamma: [1.85, 1.85, 1.88], speed: [-0.33, -0.35, -0.33], dMax: 3.6),
         antiHalation: 0.95, mask: slideBase, window: slideWindow,
-        scan: ScanParameters(contrast: 1.05, saturation: 1.08, whiteBalanceKelvin: 5500))
+        scan: ScanParameters(contrast: 1.02, saturation: 1.0, whiteBalanceKelvin: 5500))
 
     /// Soft slide film for skin: lower gamma, gentle separation, warm.
     static let aster100R = colour(
@@ -134,7 +134,7 @@ extension FilmStock {
         matrix: Matrix3x3([1.02, 0.00, -0.02], [0.02, 0.98, 0.00], [0.00, 0.02, 0.96]),
         curves: slideCurves(gamma: [1.36, 1.36, 1.32], speed: [-0.38, -0.36, -0.32]),
         antiHalation: 0.92, mask: slideBase, window: slideWindow,
-        scan: ScanParameters(contrast: 0.95, saturation: 0.95, whiteBalanceKelvin: 5300))
+        scan: ScanParameters(contrast: 0.95, saturation: 0.88, whiteBalanceKelvin: 5300))
 
     /// Classic muted slide: positive cross-talk dulls greens and blues, reds stay strong.
     static let archive64R = colour(
@@ -144,7 +144,7 @@ extension FilmStock {
         matrix: Matrix3x3([0.96, 0.08, -0.04], [0.12, 0.80, 0.08], [0.02, 0.16, 0.82]),
         curves: slideCurves(gamma: [1.72, 1.62, 1.78], speed: [-0.37, -0.33, -0.31]),
         antiHalation: 0.95, mask: slideBase, window: slideWindow,
-        scan: ScanParameters(contrast: 1.04, saturation: 0.88, whiteBalanceKelvin: 5700))
+        scan: ScanParameters(contrast: 1.0, saturation: 0.82, whiteBalanceKelvin: 5700))
 
     // MARK: Colour negative films
 
@@ -156,7 +156,7 @@ extension FilmStock {
         matrix: Matrix3x3([0.95, 0.07, -0.02], [0.05, 0.90, 0.05], [-0.01, 0.08, 0.93]),
         curves: negCurves(gamma: [0.54, 0.55, 0.56], speed: [0.02, 0.0, -0.02]),
         antiHalation: 0.9, mask: orangeMask, window: [-1.7, 2.0],
-        scan: ScanParameters(contrast: 1.02, blackPoint: 0.02, saturation: 0.94, whiteBalanceKelvin: 5500))
+        scan: ScanParameters(contrast: 0.98, blackPoint: 0.02, saturation: 0.88, whiteBalanceKelvin: 5500))
 
     /// Consumer negative: punchier, cool-green shadows, visible grain.
     static let street400N = colour(
@@ -166,7 +166,7 @@ extension FilmStock {
         matrix: Matrix3x3([0.93, 0.09, -0.02], [0.04, 0.92, 0.04], [-0.02, 0.10, 0.92]),
         curves: negCurves(gamma: [0.66, 0.70, 0.68], speed: [0.06, -0.08, 0.0]),
         antiHalation: 0.8, mask: orangeMask, window: [-1.6, 1.9],
-        scan: ScanParameters(contrast: 1.12, blackPoint: 0.03, saturation: 1.05, whiteBalanceKelvin: 5500))
+        scan: ScanParameters(contrast: 1.04, blackPoint: 0.03, saturation: 0.95, whiteBalanceKelvin: 5500))
 
     /// Warm consumer negative: red record fast, blue record slow.
     static let summer200N = colour(
@@ -176,7 +176,7 @@ extension FilmStock {
         matrix: Matrix3x3([0.97, 0.06, -0.03], [0.05, 0.90, 0.05], [-0.02, 0.10, 0.90]),
         curves: negCurves(gamma: [0.66, 0.64, 0.60], speed: [-0.10, -0.02, 0.10]),
         antiHalation: 0.8, mask: orangeMask, window: [-1.6, 1.9],
-        scan: ScanParameters(contrast: 1.08, blackPoint: 0.03, saturation: 1.08, whiteBalanceKelvin: 5400))
+        scan: ScanParameters(contrast: 1.02, blackPoint: 0.03, saturation: 0.98, whiteBalanceKelvin: 5400))
 
     /// Daylight cinema negative with remjet: flat, wide, no halation, low saturation.
     static let cine250D = colour(
@@ -186,7 +186,7 @@ extension FilmStock {
         matrix: Matrix3x3([0.94, 0.08, -0.02], [0.06, 0.88, 0.06], [-0.01, 0.10, 0.91]),
         curves: negCurves(gamma: [0.50, 0.52, 0.52], speed: [0.0, 0.0, 0.0]),
         antiHalation: 1.0, mask: [0.58, 0.24, 0.115], window: [-1.8, 2.1],
-        scan: ScanParameters(contrast: 0.92, blackPoint: 0.01, saturation: 0.82, whiteBalanceKelvin: 5500))
+        scan: ScanParameters(contrast: 0.9, blackPoint: 0.01, saturation: 0.78, whiteBalanceKelvin: 5500))
 
     // MARK: Black-and-white
 

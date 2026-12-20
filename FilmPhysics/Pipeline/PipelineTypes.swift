@@ -110,7 +110,9 @@ struct ScanUniforms {
 enum Paper {
     static let dMin: Float = 0.08
     static let range: Float = 2.2
-    static let gamma: Float = 2.0
+    /// Contrast of the print. Lower than a glossy RA-4 paper (≈2.5) on purpose: a screen has no
+    /// viewing flare to soften it, so a steep paper looks harsh and oversaturated.
+    static let gamma: Float = 1.6
     /// Mid-grey on the print: 18 % reflectance relative to paper white.
     static let midGreyDensity: Float = -log10(0.18)
     /// Slides are projected a little darker than a print: rich mid-tones.

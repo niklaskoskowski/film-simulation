@@ -42,6 +42,11 @@ enum SourceLoader {
             raw.boostAmount = 0
             raw.localToneMapAmount = 0
             raw.isGamutMappingEnabled = false
+            // Sensor noise is not film: remove it before the emulsion is exposed. Bayer RAW
+            // skips Apple's processing, so at high ISO its colour noise would otherwise expose
+            // the crystals as coloured speckle. The film then adds its own grain.
+            if raw.isColorNoiseReductionSupported { raw.colorNoiseReductionAmount = 1 }
+            if raw.isLuminanceNoiseReductionSupported { raw.luminanceNoiseReductionAmount = 0.5 }
             let wb = decodeBalance(asShotKelvin: asShotK, asShotTint: asShotTint,
                                    adaptation: lightAdaptation, filmKelvin: filmKelvin)
             raw.neutralTemperature = wb.kelvin
