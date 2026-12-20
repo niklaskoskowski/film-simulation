@@ -197,13 +197,9 @@ final class CameraService: NSObject, @unchecked Sendable {
     }
 
     private func configurePhysicalLenses(_ d: AVCaptureDevice) {
+        // Native lenses only: Bayer RAW is the sensor itself, so no digital crop stops.
         zoomMultiplier = physicalStop
-        var stops = physicalLenses.map(\.stop)
-        if !stops.contains(2), stops.contains(1) { stops.append(2) }  // centre crop of the main camera
-        if let tele = physicalLenses.last, tele.stop > 2, Self.has48MP(tele.device) {
-            stops.append(tele.stop * 2)
-        }
-        lensStops = Array(Set(stops)).sorted()
+        lensStops = Array(Set(physicalLenses.map(\.stop))).sorted()
         #if DEBUG
         print("FilmPhysics physical lenses:", physicalLenses.map { ($0.stop, $0.device.deviceType.rawValue) }, "stops:", lensStops)
         #endif
@@ -258,14 +254,17 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Camera Control on supported iPhones: exposure bias + zoom.
+    /// Camera Control on supported iPhones: exposure bias + zoom (zoom not in Bayer mode,
+    /// where only the native lenses are used).
     private func installSystemControls(device: AVCaptureDevice) {
         guard session.supportsControls else { return }
         session.controls.forEach { session.removeControl($0) }
         let bias = AVCaptureSystemExposureBiasSlider(device: device)
         if session.canAddControl(bias) { session.addControl(bias) }
-        let zoom = AVCaptureSystemZoomSlider(device: device)
-        if session.canAddControl(zoom) { session.addControl(zoom) }
+        if rawMode != .bayer {
+            let zoom = AVCaptureSystemZoomSlider(device: device)
+            if session.canAddControl(zoom) { session.addControl(zoom) }
+        }
         session.setControlsDelegate(self, queue: sessionQueue)
     }
 

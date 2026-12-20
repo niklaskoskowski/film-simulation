@@ -143,14 +143,29 @@ final class CameraModel {
         service.setZoom(display, animated: true, switchLens: true)
     }
 
+    /// Bayer RAW: pinching steps between the native lenses instead of zooming digitally.
+    var nativeLensesOnly: Bool { configuredMode == .bayer }
+    private var pinchScale: CGFloat = 1
+
     func pinch(_ scale: CGFloat) {
+        if nativeLensesOnly { pinchScale = scale; return }
         if pinchStart == nil { pinchStart = readout.zoom }
         let lo = lensStops.first ?? 1, hi = max(10, (lensStops.last ?? 1) * 2)
         let z = min(max((pinchStart ?? 1) * Float(scale), lo), hi)
         service.setZoom(z, animated: false)
     }
 
-    func pinchEnded() { pinchStart = nil }
+    func pinchEnded() {
+        pinchStart = nil
+        guard nativeLensesOnly else { return }
+        let stops = lensStops
+        let current = stops.min { abs($0 - readout.zoom) < abs($1 - readout.zoom) } ?? 1
+        if let i = stops.firstIndex(of: current) {
+            if pinchScale > 1.4, i + 1 < stops.count { selectLens(stops[i + 1]) }
+            if pinchScale < 0.7, i > 0 { selectLens(stops[i - 1]) }
+        }
+        pinchScale = 1
+    }
 
     func unlock() {
         locked = false

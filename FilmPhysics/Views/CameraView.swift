@@ -62,21 +62,6 @@ struct CameraView: View {
                 try? FileManager.default.removeItem(at: caches.appendingPathComponent(f))
             }
             await camera.configure(rawMode: settings.rawMode)
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-debugCaptureTest") {
-                for z: Float in [1, 2, 0.5, 4, 8] {
-                    camera.selectLens(z)
-                    try? await Task.sleep(for: .seconds(2.5))
-                    print("CAPTURETEST zoom", z, "readout", camera.readout.zoom, "-> capturing")
-                    camera.capture { photo in
-                        print("CAPTURETEST zoom", z, "ok raw:", photo.isRAW, "bytes:", photo.data.count, "crop:", photo.cropZoom,
-                              "corrupt:", SourceLoader.looksCorrupt(rawData: photo.data))
-                    }
-                    try? await Task.sleep(for: .seconds(5))
-                }
-                print("CAPTURETEST done")
-            }
-            #endif
         }
         .onChange(of: settings.rawMode) { _, mode in Task { await camera.configure(rawMode: mode) } }
         .onChange(of: route) { _, r in
