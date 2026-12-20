@@ -3,63 +3,150 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FilmPhysics – Datenschutz</title>
-<meta name="description" content="FilmPhysics: physikalische Analogfilm-Simulation für das iPhone – Informationen und Datenschutzerklärung.">
-<meta name="robots" content="noindex">
+<title>FilmPhysics – Analogfilm, physikalisch entwickelt</title>
+<meta name="description" content="FilmPhysics für iPhone: Fotos werden auf einem simulierten Analogfilm entwickelt – Kristalle, Farbstoffwolken, Halation, Papierabzug. Lokal, ohne Konto, ohne Cloud.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="FilmPhysics">
+<meta property="og:description" content="Analogfilm, physikalisch entwickelt – auf dem iPhone.">
+<meta property="og:image" content="https://app.9nk.de/filmphysics/neon.jpg">
 <style>
-  :root { --bg: #000; --fg: #f5f5f5; --muted: #8a8a8a; --line: #242424; --accent: #e5291f; }
+  :root { --bg: #000; --fg: #f4f4f4; --soft: #c9c9c9; --muted: #7d7d7d; --line: #1f1f1f; --accent: #e5291f; }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 48px 22px 80px; }
-  .mark { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-right: 10px; }
-  h1 { font-size: 34px; letter-spacing: .02em; text-transform: uppercase; margin: 0 0 6px; font-weight: 700; }
-  .tag { font: 600 12px/1.4 ui-monospace, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-  h2 { font: 700 13px/1.4 ui-monospace, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; margin: 44px 0 10px;
-       padding-top: 18px; border-top: 1px solid var(--line); }
-  h3 { font-size: 16px; margin: 26px 0 6px; }
-  p, li { color: #d6d6d6; }
-  a { color: var(--fg); text-decoration-color: var(--accent); text-underline-offset: 3px; }
-  ul { padding-left: 20px; }
-  .muted { color: var(--muted); }
-  nav a { margin-right: 18px; font: 600 12px ui-monospace, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  nav a { color: var(--soft); text-decoration: none; margin-left: 22px; font-size: 12px; }
+  nav a:hover { color: var(--fg); }
+  .hero { padding: 72px 0 40px; }
+  .hero h1 { font-size: clamp(44px, 8vw, 92px); line-height: .95; margin: 14px 0 22px; font-weight: 800; letter-spacing: -.01em; text-transform: uppercase; }
+  .hero p { max-width: 620px; color: var(--soft); font-size: 19px; margin: 0 0 30px; }
+  .tag { font-size: 12px; color: var(--muted); }
+  .cta { display: inline-block; padding: 14px 22px; border: 1px solid var(--fg); color: var(--bg); background: var(--fg); text-decoration: none; font-size: 12px; font-weight: 700; border-radius: 6px; }
+  .cta.ghost { background: transparent; color: var(--fg); border-color: #3a3a3a; margin-left: 10px; }
+  .frame { margin: 40px 0 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #050505; }
+  .frame img { display: block; width: 100%; height: auto; }
+  .caption { font-size: 11px; color: var(--muted); padding: 10px 0 0; }
+  section { padding: 72px 0; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 12px; color: var(--muted); margin: 0 0 22px; font-weight: 700; }
+  h3 { font-size: 30px; line-height: 1.1; margin: 0 0 18px; text-transform: uppercase; letter-spacing: .01em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .cell { padding: 22px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .cell b { display: block; font-size: 13px; margin-bottom: 8px; }
+  .cell span { color: var(--soft); font-size: 15px; }
+  .num { font-size: 11px; color: var(--accent); margin-bottom: 12px; display: block; }
+  .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
+  @media (max-width: 820px) { .split { grid-template-columns: 1fr; } nav { display: none; } }
+  .phone { max-width: 360px; margin: 0 auto; border: 1px solid #2a2a2a; border-radius: 34px; overflow: hidden; }
+  .phone img { display: block; width: 100%; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td { padding: 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { font-weight: 700; text-transform: uppercase; letter-spacing: .03em; width: 40%; }
+  td:last-child { color: var(--soft); }
+  .legal p, .legal li { color: var(--soft); font-size: 15px; }
+  .legal h4 { margin: 26px 0 6px; font-size: 15px; }
+  .legal a, footer a { color: var(--fg); text-decoration-color: var(--accent); text-underline-offset: 3px; }
+  footer { padding: 34px 0 60px; color: var(--muted); font-size: 12px; }
 </style>
 </head>
 <body>
-<main>
-  <div class="tag"><span class="mark"></span>iPhone · Beta</div>
-  <h1>FilmPhysics</h1>
-  <nav><a href="#app">Die App</a><a href="#datenschutz">Datenschutz</a></nav>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="dot"></span>FilmPhysics</div>
+    <nav class="mono"><a href="#physik">Physik</a><a href="#filme">Filme</a><a href="#rezepte">Rezepte</a><a href="#beta">Beta</a><a href="#datenschutz">Datenschutz</a></nav>
+  </header>
 
-  <h2 id="app">Die App</h2>
-  <p>FilmPhysics ist eine Kamera und Dunkelkammer, die Fotos auf einem physikalisch simulierten Analogfilm entwickelt, statt einen Filter darüberzulegen: Silberkristalle werden belichtet und entwickelt, bilden Farbstoffwolken, Halation entsteht als von der Filmbasis reflektiertes Licht. Dia-, Negativ-, Kino- und Schwarzweißfilme, eigene Rezepte und ein Kornmikroskop. Alles läuft lokal auf dem iPhone.</p>
+  <div class="hero">
+    <div class="tag mono">iPhone · Kamera &amp; Dunkelkammer</div>
+    <h1>Analogfilm.<br>Physikalisch<br>entwickelt.</h1>
+    <p>FilmPhysics legt keinen Filter über dein Foto. Es belichtet einen simulierten Film: Silberkristalle, Farbstoffwolken, Licht, das von der Filmbasis zurückstrahlt – und am Ende ein Abzug auf Fotopapier. Alles auf deinem iPhone.</p>
+    <a class="cta mono" href="#beta">Beta testen</a><a class="cta ghost mono" href="#physik">So funktioniert's</a>
+  </div>
+</div>
 
-  <h2 id="datenschutz">Datenschutzerklärung</h2>
-  <p class="muted">Stand: 20. Dezember 2026</p>
+<div class="frame"><img src="neon.jpg" alt="Nachtszene mit Neonröhren, entwickelt auf Avenue 400: weicher rot-oranger Halation-Schein um die Lichter, feines Korn" width="1800" height="1184"></div>
+<div class="wrap"><div class="caption mono">Avenue 400 · Halation entsteht, bevor der Film entwickelt wird</div></div>
 
-  <h3>1. Verantwortlicher</h3>
-  <p>Niklas Koskowski (privater, nicht-kommerzieller Entwickler der App)<br>
-  Kontakt: über <a href="https://github.com/niklaskoskowski/film-simulation/issues">GitHub</a> oder die Feedback-Funktion von TestFlight.</p>
+<div class="wrap">
+  <section id="physik">
+    <h2 class="mono">Die Physik</h2>
+    <h3>Vom Licht zum Abzug</h3>
+    <div class="grid">
+      <div class="cell"><span class="num mono">01 · Emulsion</span><b class="mono">Kristalle</b><span>Drei Farbschichten voller Silberkristalle mit zufälliger Größe und Empfindlichkeit. Größere Kristalle sind empfindlicher – und körniger.</span></div>
+      <div class="cell"><span class="num mono">02 · Halation</span><b class="mono">Lichthof</b><span>Helles Licht dringt bis zur Filmbasis, wird zurückgeworfen und belichtet die Emulsion ein zweites Mal – rot-orange, weil langes Licht am tiefsten kommt.</span></div>
+      <div class="cell"><span class="num mono">03 · Entwicklung</span><b class="mono">Farbstoffwolken</b><span>Jeder Kristall über seiner Schwelle wird zu einer Wolke aus Farbstoff. Korn und Kennlinie des Films entstehen daraus – ohne Tabelle.</span></div>
+      <div class="cell"><span class="num mono">04 · Abzug</span><b class="mono">Papier &amp; Projektion</b><span>Negative werden auf simuliertes Fotopapier belichtet, mit weicher Lichterschulter und Grau-Balance wie im Labor. Dias werden durchleuchtet.</span></div>
+    </div>
+  </section>
 
-  <h3>2. Grundsatz</h3>
-  <p>FilmPhysics erhebt keine personenbezogenen Daten beim Entwickler. Die App hat kein Benutzerkonto, keine Werbung, kein Tracking, keine Analyse-Dienste und baut selbst keine Internetverbindung auf. Deine Fotos werden nicht hochgeladen und nicht zum Training von KI verwendet.</p>
+  <section id="filme">
+    <h2 class="mono">Filme</h2>
+    <h3>Dreizehn Emulsionen</h3>
+    <table>
+      <tr><td>Avenue 400</td><td>Ausgewogener Street-Negativfilm mit sanfter Halation – der Standard.</td></tr>
+      <tr><td>Studio 160N · Street 400N · Summer 200N</td><td>Portrait, Alltag, Sommerwärme.</td></tr>
+      <tr><td>Meridian 100R · Vivant 50R · Aster 100R · Archive 64R</td><td>Diafilme: neutral, leuchtend, weich, klassisch gedämpft. Umkehrprozess mit echter Projektion.</td></tr>
+      <tr><td>Cine 250D · Ember 640T · Inverse 640T</td><td>Kinofilm mit und ohne Remjet, Kunstlicht, experimentell.</td></tr>
+      <tr><td>Silverline 100 · Nocturne BW</td><td>Schwarzweiß: feines Korn oder harter Kontrast.</td></tr>
+    </table>
+    <p class="tag mono" style="margin-top:18px">Eigene Namen · physikalische Parameter statt Farbtabellen</p>
+  </section>
 
-  <h3>3. Daten auf deinem iPhone</h3>
-  <ul>
-    <li><b>Kamera:</b> wird nur zum Fotografieren in der App verwendet. Aufnahmen werden im App-Speicher auf deinem iPhone abgelegt.</li>
-    <li><b>Fotomediathek:</b> Zugriff nur auf Fotos, die du selbst zum Import auswählst, und – wenn du es auslöst – zum Sichern entwickelter Bilder („nur hinzufügen“).</li>
-    <li><b>Entwicklung:</b> läuft vollständig lokal auf dem Grafikprozessor des iPhones. Originale, entwickelte Bilder, Rezepte und Statistiken bleiben im App-Speicher, bis du sie in der App oder durch Löschen der App entfernst.</li>
-    <li><b>Export:</b> Teilen erfolgt nur, wenn du es auslöst, über die Teilen-Funktion von iOS an das Ziel, das du wählst. Entwickelte Bilder enthalten keine Standortdaten.</li>
-  </ul>
+  <section id="rezepte">
+    <div class="split">
+      <div>
+        <h2 class="mono">Rezepte</h2>
+        <h3>Deine Looks, wie an der Kamera</h3>
+        <p style="color:var(--soft)">Ein Rezept speichert Film, Belichtung, Push/Pull, Bleach Bypass, Korngröße, Halation, Lichtfilter und Scan. Es liegt als Slot C1, C2, … direkt im Sucher. Der Editor entwickelt dein letztes Foto bei jeder Änderung live neu.</p>
+        <div class="grid" style="margin-top:26px">
+          <div class="cell"><b class="mono">48 MP ProRAW</b><span>Volle Sensorauflösung, 0,5× bis Tele, Camera Control.</span></div>
+          <div class="cell"><b class="mono">Kornmikroskop</b><span>Bis 1200× in die Emulsion zoomen, in 2D und 3D.</span></div>
+        </div>
+      </div>
+      <div class="phone"><img src="recipes.jpg" alt="Rezept-Menü der App: Slots C1 bis C9 mit Namen wie Everyday Street und Golden Hour" width="414" height="900"></div>
+    </div>
+  </section>
 
-  <h3>4. TestFlight</h3>
-  <p>Während der Beta stellt Apple über TestFlight Absturzberichte und – falls du welche sendest – Feedback mit Screenshots bereit. Dabei können dein Name bzw. deine E-Mail-Adresse aus der Einladung sowie Geräte- und Systeminformationen übermittelt werden. Es gelten die <a href="https://www.apple.com/de/legal/privacy/">Datenschutzrichtlinien von Apple</a>. Absturzberichte kannst du in den iOS-Einstellungen abschalten.</p>
+  <section id="beta">
+    <h2 class="mono">Beta</h2>
+    <h3>Über TestFlight</h3>
+    <p style="color:var(--soft);max-width:640px">FilmPhysics ist in der Beta. Der öffentliche TestFlight-Link erscheint hier, sobald Apple die Beta freigegeben hat. Voraussetzung: iPhone mit iOS 18 oder neuer; für 48 MP ein Pro-Modell.</p>
+  </section>
 
-  <h3>5. Diese Website</h3>
-  <p>Diese Seite lädt keine externen Schriften, Skripte oder Inhalte und setzt keine Cookies. Der Webhoster speichert technisch notwendige Server-Logfiles (IP-Adresse, Zeitpunkt, aufgerufene Seite, Browser) für einen begrenzten Zeitraum zur Sicherstellung des Betriebs (Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO).</p>
+  <section id="datenschutz" class="legal">
+    <h2 class="mono">Datenschutz</h2>
+    <h3>Datenschutzerklärung</h3>
+    <p class="tag mono">Stand: 20. Dezember 2026</p>
 
-  <h3>6. Deine Rechte</h3>
-  <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art.&nbsp;15–21 DSGVO). Da der Entwickler keine personenbezogenen Daten aus der App erhält, liegen diese Daten allein auf deinem Gerät und unter deiner Kontrolle. Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, z.&nbsp;B. beim Bayerischen Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach.</p>
-</main>
+    <h4>1. Verantwortlicher</h4>
+    <p>Niklas Koskowski (privater, nicht-kommerzieller Entwickler der App)<br>
+    Kontakt: über <a href="https://github.com/niklaskoskowski/film-simulation/issues">GitHub</a> oder die Feedback-Funktion von TestFlight.</p>
+
+    <h4>2. Grundsatz</h4>
+    <p>FilmPhysics erhebt keine personenbezogenen Daten beim Entwickler. Die App hat kein Benutzerkonto, keine Werbung, kein Tracking, keine Analyse-Dienste und baut selbst keine Internetverbindung auf. Deine Fotos werden nicht hochgeladen und nicht zum Training von KI verwendet.</p>
+
+    <h4>3. Daten auf deinem iPhone</h4>
+    <ul>
+      <li><b>Kamera:</b> wird nur zum Fotografieren in der App verwendet. Aufnahmen werden im App-Speicher auf deinem iPhone abgelegt.</li>
+      <li><b>Fotomediathek:</b> Zugriff nur auf Fotos, die du selbst zum Import auswählst, und – wenn du es auslöst – zum Sichern entwickelter Bilder („nur hinzufügen“).</li>
+      <li><b>Entwicklung:</b> läuft vollständig lokal auf dem Grafikprozessor des iPhones. Originale, entwickelte Bilder, Rezepte und Statistiken bleiben im App-Speicher, bis du sie in der App oder durch Löschen der App entfernst.</li>
+      <li><b>Export:</b> Teilen erfolgt nur, wenn du es auslöst, über die Teilen-Funktion von iOS an das Ziel, das du wählst. Entwickelte Bilder enthalten keine Standortdaten.</li>
+    </ul>
+
+    <h4>4. TestFlight</h4>
+    <p>Während der Beta stellt Apple über TestFlight Absturzberichte und – falls du welche sendest – Feedback mit Screenshots bereit. Dabei können dein Name bzw. deine E-Mail-Adresse aus der Einladung sowie Geräte- und Systeminformationen übermittelt werden. Es gelten die <a href="https://www.apple.com/de/legal/privacy/">Datenschutzrichtlinien von Apple</a>. Absturzberichte kannst du in den iOS-Einstellungen abschalten.</p>
+
+    <h4>5. Diese Website</h4>
+    <p>Diese Seite lädt keine externen Schriften, Skripte oder Inhalte und setzt keine Cookies. Der Webhoster speichert technisch notwendige Server-Logfiles (IP-Adresse, Zeitpunkt, aufgerufene Seite, Browser) für einen begrenzten Zeitraum zur Sicherstellung des Betriebs (Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO).</p>
+
+    <h4>6. Deine Rechte</h4>
+    <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art.&nbsp;15–21 DSGVO). Da der Entwickler keine personenbezogenen Daten aus der App erhält, liegen diese Daten allein auf deinem Gerät und unter deiner Kontrolle. Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, z.&nbsp;B. beim Bayerischen Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach.</p>
+  </section>
+
+  <footer class="mono"><span class="dot" style="width:7px;height:7px;margin-right:8px"></span>FilmPhysics · <a href="https://github.com/niklaskoskowski/film-simulation">Quellcode auf GitHub</a></footer>
+</div>
 </body>
 </html>

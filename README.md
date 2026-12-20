@@ -41,6 +41,8 @@ Twelve films with our own names, modelled on classic analog film types. Each one
 - **Reversal (slide) process**: the first developer turns exposed crystals into silver only; the remaining crystals form dye. In the simulation a crystal carries dye when it did *not* pass its threshold, so the same crystal field gives a positive. The slide is viewed as transmitted light (`10^−D`), not printed.
 - **Push / pull**: rating the film at ISO·2^push gives the emulsion that much less light, and longer development lowers the effective thresholds (≈0.22 log E per stop, so shadows are lost), steepens the curve, adds chemical fog and grows the dye clouds.
 - **Bleach bypass**: developed silver stays in the negative as neutral density proportional to the dye that formed: more contrast, less saturation.
+- **Printing and projection**: a negative is exposed onto simulated colour paper (sigmoid paper curve, γ≈2). The printer exposure per channel is set so a mid-grey negative prints as neutral 18 % grey, like a lab's grey balance. This gives the soft roll-off into paper white and smooth blacks of a real print instead of a clipped linear scan. Slides are projected (`10^−D`) with a little viewing flare.
+- **Colour resolution of the scan**: grain in each dye layer is independent, but lab scanners and paper resolve colour much more coarsely than brightness. The scan keeps luminance density at full resolution and takes colour differences from the density smoothed over ≈30 µm on the film, so grain reads as luminance, not as coloured pixel noise.
 
 ## Recipes
 

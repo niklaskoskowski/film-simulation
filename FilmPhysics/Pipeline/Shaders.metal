@@ -63,6 +63,12 @@ struct ScanUniforms {
     uint reversal;
     float viewRange;
     float silver;
+    float3 printOffset;    // negative: printer grey balance; slide: density shown as white
+    float paperDMin;
+    float paperRange;
+    float paperSigma;
+    float flare;
+    uint chroma;           // 1 = smoothed density bound at texture(3) for the colour channels
 };
 
 // ---------------------------------------------------------------------------
@@ -231,34 +237,53 @@ kernel void developKernel(texture2d<float, access::sample> exposure [[texture(0)
 // Stage 5 + 6: negative (orange mask) and scan (invert, remove mask, tone)
 // ---------------------------------------------------------------------------
 
+inline float3 normcdf3(float3 x) { return float3(normcdf(x.x), normcdf(x.y), normcdf(x.z)); }
+
+inline float shoulder(float t) { return t < 0.85 ? max(t, 0.0) : 0.85 + 0.15 * (1.0 - exp(-(t - 0.85) / 0.15)); }
+
 kernel void scanKernel(texture2d<float, access::read> density [[texture(0)]],
                        texture2d<float, access::write> positive [[texture(1)]],
                        texture2d<float, access::write> negative [[texture(2)]],
+                       texture2d<float, access::sample> smoothDensity [[texture(3)]],
                        constant ScanUniforms &u [[buffer(0)]],
                        uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= positive.get_width() || gid.y >= positive.get_height()) return;
-    float3 D = density.read(gid).rgb;
-    // Bleach bypass: developed silver stays in the film as neutral density.
-    float silverD = u.silver * dot(max(D - u.densityLow, 0.0), float3(1.0 / 3.0));
-    D += silverD;
-    // Film: transmission through dyes (+ silver) plus the orange mask / base.
-    float3 T = pow(10.0, -(D + u.maskDensity));
-    negative.write(float4(T, 1.0), gid);
+    float3 film = density.read(gid).rgb;
 
-    // Scanner measures density and removes the mask (measured on unexposed base).
-    float3 Dm = -log10(max(T, 1e-6)) - u.maskDensity + u.densityShift;
-    // Reversal film runs the other way (high > low density), so keep the sign.
-    float3 den = u.densityHigh - u.densityLow;
-    den = copysign(max(abs(den), 1e-3), den);
-    float3 t = (Dm - u.densityLow) / den;
-    t = (t - u.blackPoint) / max(u.whitePoint - u.blackPoint, 1e-3);
-    t = clamp(t, 0.0, 1.0);
-    // Contrast as a symmetric, monotone S-curve.
-    float3 tc = pow(t, u.contrast);
-    float3 ti = pow(1.0 - t, u.contrast);
-    t = tc / max(tc + ti, 1e-6);
-    // Negative: printed/scanned tone. Slide: the transmitted light is the image.
-    float3 lin = u.reversal != 0 ? pow(10.0, (t - 1.0) * u.viewRange) : pow(t, 2.2);
+    // The film itself (negative view): dyes + retained silver + base/mask.
+    float silverD = u.silver * dot(max(film - u.densityLow, 0.0), float3(1.0 / 3.0));
+    negative.write(float4(pow(10.0, -(film + silverD + u.maskDensity)), 1.0), gid);
+
+    // Lab scanner / enlarger + paper: colour is resolved much more coarsely than
+    // brightness. Keep the full-resolution luminance density, take the colour
+    // differences from the density smoothed over ~30 µm.
+    float3 D = film;
+    if (u.chroma != 0 && u.mono == 0) {
+        constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
+        float2 uv = (float2(gid) + 0.5) / float2(positive.get_width(), positive.get_height());
+        float3 Db = smoothDensity.sample(s, uv).rgb;
+        const float3 w = float3(0.30, 0.50, 0.20);
+        D = dot(film, w) + (Db - dot(Db, w));
+    }
+    D += silverD;
+    float3 Dm = D + u.densityShift;
+
+    float3 lin;
+    if (u.reversal != 0) {
+        // A slide is projected: the transmitted light is the image.
+        lin = pow(10.0, -(Dm - u.printOffset));
+        lin = 0.16 * pow(max(lin / 0.16, 1e-6), u.contrast);
+        lin = (lin + u.flare) / (1.0 + u.flare);
+    } else {
+        // A negative is printed: paper density follows the paper's own curve
+        // of the light coming through the negative.
+        float3 logEp = u.printOffset - Dm;
+        float3 Dp = u.paperDMin + u.paperRange * normcdf3(logEp / u.paperSigma);
+        lin = pow(10.0, -(Dp - u.paperDMin));
+    }
+    float b = u.blackPoint * 0.25;
+    lin = (lin - b) / max(u.whitePoint - b, 1e-3);
+    lin = float3(shoulder(lin.x), shoulder(lin.y), shoulder(lin.z));
     if (u.mono != 0) lin = float3(lin.x);
     float lum = dot(lin, float3(0.2126, 0.7152, 0.0722));
     lin = max(lum + (lin - lum) * u.saturation, 0.0);

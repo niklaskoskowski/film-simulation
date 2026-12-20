@@ -80,6 +80,7 @@ struct DevelopUniforms {
 
 struct ScanUniforms {
     var maskDensity: SIMD3<Float>
+    /// Density of the film at the dark end of the stock's window (bleach-bypass base).
     var densityLow: SIMD3<Float>
     var densityHigh: SIMD3<Float>
     var densityShift: SIMD3<Float>
@@ -89,10 +90,44 @@ struct ScanUniforms {
     var saturation: Float
     var mono: UInt32
     var reversal: UInt32 = 0
-    /// Reversal: density range of the scan window, viewed as transmitted light.
     var viewRange: Float = 2.8
     /// Bleach bypass: retained silver density per unit of dye density.
     var silver: Float = 0
+    /// Negative: printing exposure offset per channel (lab grey balance).
+    /// Slide: density that projects as full white.
+    var printOffset: SIMD3<Float> = .zero
+    var paperDMin: Float = 0.08
+    var paperRange: Float = 2.2
+    var paperSigma: Float = 0.44
+    var flare: Float = 0
+    /// 1 = a smoothed density texture for the scanner's colour channels is bound.
+    var chroma: UInt32 = 0
+}
+
+/// Colour print paper (RA-4 / B&W fibre-like): the positive is the paper's own
+/// sigmoid response to light through the negative. This gives the soft highlight
+/// roll-off into paper white and the deep but smooth blacks of a real print.
+enum Paper {
+    static let dMin: Float = 0.08
+    static let range: Float = 2.2
+    static let gamma: Float = 2.0
+    /// Mid-grey on the print: 18 % reflectance relative to paper white.
+    static let midGreyDensity: Float = -log10(0.18)
+    /// Slides are projected a little darker than a print: rich mid-tones.
+    static let slideMidGrey: Float = 0.16
+    /// Light the lab scanner / enlarger spreads the colour channels over (µm on the film); lab scanners resolve colour far coarser than luminance.
+    static let chromaSpreadMicrometers: Float = 30
+    /// Luminance weights of the C, M, Y dye densities.
+    static let lumaWeights = SIMD3<Float>(0.30, 0.50, 0.20)
+
+    static func inverseCDF(_ p: Float) -> Float {
+        var lo: Float = -8, hi: Float = 8
+        for _ in 0..<60 {
+            let mid = (lo + hi) / 2
+            if FilmMath.normalCDF(mid) < p { lo = mid } else { hi = mid }
+        }
+        return (lo + hi) / 2
+    }
 }
 
 /// Assumed film format: 36 × 24 mm, long edge = 36 mm.
@@ -112,6 +147,14 @@ enum ScanModel {
         let layers = LayerChannel.allCases.map { stock.layer($0) }
         let low = SIMD3<Float>(layers.map { stock.expectedDensity($0, logE: stock.scanWindowLogE.x) })
         let high = SIMD3<Float>(layers.map { stock.expectedDensity($0, logE: stock.scanWindowLogE.y) })
+        // Mid-grey density as the crystal field actually develops it (size-weighted thresholds),
+        // at normal processing: the lab balances on that; push/pull still changes the print.
+        var normal = p
+        normal.pushStops = 0
+        var mid = SIMD3<Float>(repeating: 0)
+        let models = stock.layerModels(normal)
+        for m in models { mid[m.channel] = m.dMin + m.expectedDevelopedDensity(logE: 0) }
+        if models.count == 1 { mid = SIMD3(repeating: mid[models[0].channel]) }
         // Reversal film gets *less* dense with more light, so every brightening shift flips sign.
         let gammas = SIMD3<Float>(layers.map { $0.curve.gamma }) * (stock.isReversal ? -1 : 1)
         var gains = mono ? SIMD3<Float>(repeating: 1)
@@ -126,49 +169,70 @@ enum ScanModel {
         )
         shift += gammas * (p.scan.exposureEV * log10(2))
         let mask = -SIMD3<Float>(log10(stock.negativeMaskRGB.x), log10(stock.negativeMaskRGB.y), log10(stock.negativeMaskRGB.z))
+        let contrast = max(0.3, p.scan.contrast)
+        let paperSigma = Paper.range * 0.398_942_3 / (Paper.gamma * contrast)
+        let offset: SIMD3<Float>
+        if stock.isReversal {
+            // Projector/scanner exposure set so mid-grey projects at `slideMidGrey`, per channel (grey balance).
+            offset = mid - SIMD3(repeating: -log10(Paper.slideMidGrey))
+        } else {
+            // Printer exposure per channel so a mid-grey negative prints as neutral 18 % grey:
+            // what a lab printer's grey balance does.
+            let target = paperSigma * Paper.inverseCDF(Paper.midGreyDensity / Paper.range)
+            offset = mid + SIMD3(repeating: target)
+        }
         return ScanUniforms(
             maskDensity: mask,
             densityLow: low,
             densityHigh: high,
             densityShift: shift,
-            contrast: max(0.3, p.scan.contrast),
+            contrast: contrast,
             blackPoint: p.scan.blackPoint,
             whitePoint: max(p.scan.whitePoint, p.scan.blackPoint + 0.05),
             saturation: mono ? 0 : p.scan.saturation,
             mono: mono ? 1 : 0,
             reversal: stock.isReversal ? 1 : 0,
             viewRange: max(0.5, (low - high).sum() / 3),
-            silver: stock.isReversal ? 0 : 0.9 * max(0, min(1, p.silverRetention))
+            silver: stock.isReversal ? 0 : 0.9 * max(0, min(1, p.silverRetention)),
+            printOffset: offset,
+            paperDMin: Paper.dMin,
+            paperRange: Paper.range,
+            paperSigma: paperSigma,
+            flare: stock.isReversal ? 0.003 : 0
         )
     }
 
-    /// CPU reference of the scan kernel for one pixel (tests).
+    /// CPU reference of the scan kernel for one pixel (tests; no chroma smoothing).
     static func scan(density D: SIMD3<Float>, uniforms u: ScanUniforms) -> SIMD3<Float> {
         let silverD = u.silver * simd_max(D - u.densityLow, .zero).sum() / 3
         let Dn = D + SIMD3(repeating: silverD)
-        let T = SIMD3<Float>(pow(10, -(Dn.x + u.maskDensity.x)), pow(10, -(Dn.y + u.maskDensity.y)), pow(10, -(Dn.z + u.maskDensity.z)))
-        let Dm = SIMD3<Float>(-log10(T.x), -log10(T.y), -log10(T.z)) - u.maskDensity + u.densityShift
-        var den = u.densityHigh - u.densityLow
-        den = SIMD3(den.x < 0 ? min(den.x, -1e-3) : max(den.x, 1e-3),
-                    den.y < 0 ? min(den.y, -1e-3) : max(den.y, 1e-3),
-                    den.z < 0 ? min(den.z, -1e-3) : max(den.z, 1e-3))
-        var t = (Dm - u.densityLow) / den
-        t = (t - u.blackPoint) / max(u.whitePoint - u.blackPoint, 1e-3)
-        t = simd_clamp(t, SIMD3(repeating: 0), SIMD3(repeating: 1))
-        func curve(_ x: Float) -> Float {
-            let a = pow(x, u.contrast), b = pow(1 - x, u.contrast)
-            return a / max(a + b, 1e-6)
-        }
-        let c = SIMD3<Float>(curve(t.x), curve(t.y), curve(t.z))
+        let Dm = Dn + u.densityShift
         var lin: SIMD3<Float>
+        func p10(_ v: SIMD3<Float>) -> SIMD3<Float> { SIMD3(pow(10, v.x), pow(10, v.y), pow(10, v.z)) }
         if u.reversal != 0 {
-            // A slide is looked at, not printed: light through the film is the image.
-            lin = SIMD3<Float>(pow(10, (c.x - 1) * u.viewRange), pow(10, (c.y - 1) * u.viewRange), pow(10, (c.z - 1) * u.viewRange))
+            lin = p10(-(Dm - u.printOffset))
+            let m = Paper.slideMidGrey
+            lin = SIMD3(m * pow(lin.x / m, u.contrast), m * pow(lin.y / m, u.contrast), m * pow(lin.z / m, u.contrast))
+            lin = (lin + SIMD3(repeating: u.flare)) / (1 + u.flare)
         } else {
-            lin = SIMD3<Float>(pow(c.x, 2.2), pow(c.y, 2.2), pow(c.z, 2.2))
+            let logEp = u.printOffset - Dm
+            let Dp = SIMD3<Float>(repeating: u.paperDMin) + u.paperRange *
+                SIMD3(FilmMath.normalCDF(logEp.x / u.paperSigma), FilmMath.normalCDF(logEp.y / u.paperSigma),
+                      FilmMath.normalCDF(logEp.z / u.paperSigma))
+            lin = p10(-(Dp - SIMD3(repeating: u.paperDMin)))
         }
+        lin = finish(lin, u)
         if u.mono != 0 { lin = SIMD3(repeating: lin.x) }
         let lum = simd_dot(lin, SIMD3(0.2126, 0.7152, 0.0722))
         return simd_max(lum + (lin - lum) * u.saturation, SIMD3(repeating: 0))
+    }
+
+    /// Shadows/highlights adjustment and a soft shoulder instead of a hard clip.
+    static func finish(_ v: SIMD3<Float>, _ u: ScanUniforms) -> SIMD3<Float> {
+        let b = u.blackPoint * 0.25
+        var x = (v - SIMD3(repeating: b)) / max(u.whitePoint - b, 1e-3)
+        func shoulder(_ t: Float) -> Float { t < 0.85 ? max(t, 0) : 0.85 + 0.15 * (1 - exp(-(t - 0.85) / 0.15)) }
+        x = SIMD3(shoulder(x.x), shoulder(x.y), shoulder(x.z))
+        return x
     }
 }

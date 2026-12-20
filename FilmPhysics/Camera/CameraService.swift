@@ -131,7 +131,19 @@ final class CameraService: NSObject, @unchecked Sendable {
         stops = stops.map { ($0 * zoomMultiplier * 10).rounded() / 10 }
         // 2× from the centre of the 48 MP main sensor, as the Camera app offers it.
         if !stops.contains(2), 2 / zoomMultiplier <= maxFactor { stops.append(2) }
+        // A 48 MP telephoto also gets its centre crop (e.g. 4× → 8×), like the Camera app.
+        if let tele = d.constituentDevices.first(where: { $0.deviceType == .builtInTelephotoCamera }),
+           let teleStop = switchOvers.last.map({ ($0 * zoomMultiplier * 10).rounded() / 10 }),
+           let dims = tele.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width * $0.height < $1.width * $1.height }),
+           Int(dims.width) * Int(dims.height) >= 40_000_000 {
+            let crop = teleStop * 2
+            if crop / zoomMultiplier <= maxFactor { stops.append(crop) }
+        }
         lensStops = Array(Set(stops)).filter { $0 / zoomMultiplier <= maxFactor + 0.01 }.sorted()
+        #if DEBUG
+        print("FilmPhysics lenses:", d.deviceType.rawValue, "constituents:", d.constituentDevices.map(\.deviceType.rawValue),
+              "switchOvers:", switchOvers, "mult:", zoomMultiplier, "maxFactor:", maxFactor, "stops:", lensStops)
+        #endif
         if (try? d.lockForConfiguration()) != nil {
             d.videoZoomFactor = CGFloat(max(Float(d.minAvailableVideoZoomFactor), 1 / zoomMultiplier))
             d.unlockForConfiguration()

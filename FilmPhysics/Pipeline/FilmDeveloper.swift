@@ -236,11 +236,27 @@ final class FilmDeveloper: @unchecked Sendable {
         let positiveTex = etotTex // reuse
         let negativeTex = try makeTexture(width, height)
         var su = ScanModel.uniforms(stock: stock, parameters: params)
+        // Colour channels as the lab scanner/paper resolves them: density smoothed over
+        // ~30 µm on the film, computed at half resolution (colour needs no more).
+        let hw = max(1, width / 2), hh = max(1, height / 2)
+        let chromaSigmaPx = Paper.chromaSpreadMicrometers / (umPerPx * 2)
+        let smoothTex = try makeTexture(hw, hh)
+        if !mono, chromaSigmaPx >= 0.35 {
+            guard let cb = queue.makeCommandBuffer() else { throw DevelopError.gpu("no command buffer") }
+            let half = try makeTexture(hw, hh)
+            MPSImageBilinearScale(device: device).encode(commandBuffer: cb, sourceTexture: densityTex, destinationTexture: half)
+            let blur = MPSImageGaussianBlur(device: device, sigma: chromaSigmaPx)
+            blur.edgeMode = .clamp
+            blur.encode(commandBuffer: cb, sourceTexture: half, destinationTexture: smoothTex)
+            try await commit(cb)
+            su.chroma = 1
+        }
         try await runCompute { enc in
             enc.setComputePipelineState(self.scanPSO)
             enc.setTexture(densityTex, index: 0)
             enc.setTexture(positiveTex, index: 1)
             enc.setTexture(negativeTex, index: 2)
+            enc.setTexture(smoothTex, index: 3)
             enc.setBytes(&su, length: MemoryLayout<ScanUniforms>.stride, index: 0)
             self.dispatch(enc, self.scanPSO, width, height)
         }
