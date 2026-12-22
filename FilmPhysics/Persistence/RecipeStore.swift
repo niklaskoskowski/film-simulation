@@ -58,8 +58,17 @@ final class RecipeStore {
                 for i in recipes.indices where recipes[i].name != "City Night" {
                     recipes[i].parameters.lightAdaptation = DevelopmentParameters.defaultLightAdaptation
                 }
-                if !recipes.contains(where: { $0.name == "Everyday Street" }), let street = Self.starters.first {
-                    recipes.insert(street, at: 0)
+                if !recipes.contains(where: { $0.name == "Everyday Street" }) {
+                    recipes.insert(Self.starters[1], at: 0)
+                }
+                save()
+            }
+            // The all-round profile arrives once as the first recipe (C1).
+            let universalFlag = "recipesUniversalV1"
+            if !UserDefaults.standard.bool(forKey: universalFlag) {
+                UserDefaults.standard.set(true, forKey: universalFlag)
+                if !recipes.contains(where: { $0.parameters.filmStockID == FilmStock.universal100.id }) {
+                    recipes.insert(Self.universal, at: 0)
                 }
                 save()
             }
@@ -99,6 +108,13 @@ final class RecipeStore {
         if let data = try? enc.encode(recipes) { try? data.write(to: url, options: .atomic) }
     }
 
+    /// All-round default look: clean, bright, fine grain (see `FilmStock.universal100`).
+    static var universal: FilmRecipe {
+        var p = DevelopmentParameters.defaults(for: .universal100, seed: 1)
+        p.grainAmount = 0.85
+        return FilmRecipe(name: "Universal", parameters: p)
+    }
+
     /// A first set of looks so the recipe dial is not empty. Users can edit or delete them.
     static var starters: [FilmRecipe] {
         func make(_ name: String, _ stock: FilmStock, _ edit: (inout DevelopmentParameters) -> Void) -> FilmRecipe {
@@ -107,6 +123,7 @@ final class RecipeStore {
             return FilmRecipe(name: name, parameters: p)
         }
         return [
+            Self.universal,
             make("Everyday Street", .avenue400) { $0.halationScale = 1.15 },
             make("Golden Hour", .summer200N) { $0.exposureEV = 0.3; $0.scan.whiteBalanceKelvin = 6000; $0.scan.saturation = 1.12 },
             make("Overexposed Portrait", .studio160N) { $0.exposureEV = 1.0; $0.scan.contrast = 0.96 },

@@ -7,7 +7,7 @@ import simd
 /// Names are our own; the families mirror classic analog film types.
 extension FilmStock {
     static let all: [FilmStock] = [
-        .avenue400,
+        .avenue400, .universal100,
         .meridian100R, .vivant50R, .aster100R, .archive64R,
         .studio160N, .street400N, .summer200N, .cine250D,
         .ember640T, .inverse640T,
@@ -103,6 +103,22 @@ extension FilmStock {
         antiHalation: 0.45, backReflection: 0.5, halationThreshold: 2.4,
         mask: orangeMask, window: [-1.65, 1.95],
         scan: ScanParameters(contrast: 1.0, blackPoint: 0.025, saturation: 0.92, whiteBalanceKelvin: 5500))
+
+    /// All-round negative for a clean, modern look close to a good digital RAW edit:
+    /// fine ISO 100 grain, bright print whites, firm but open shadows, a little
+    /// more colour separation and a touch of warmth. Thick anti-halation backing.
+    static let universal100 = colour(
+        id: "universal100", name: "Universal 100", iso: 100, family: "Negative · Universal",
+        summary: "Clean all-round negative. Bright whites, punchy but open shadows, rich clear colour, fine grain and only a faint glow. Close to a well-edited digital RAW.",
+        process: .negative, kelvin: 5500,
+        matrix: Matrix3x3([1.03, 0.00, -0.03], [0.01, 1.00, -0.01], [-0.03, 0.03, 1.00]),
+        curves: negCurves(gamma: [0.63, 0.64, 0.63], speed: [-0.02, 0.0, 0.02]),
+        antiHalation: 0.75, backReflection: 0.5, halationThreshold: 2.6,
+        mask: orangeMask, window: [-1.65, 1.95],
+        // Print brighter than a lab default: whites land near paper white like an edited RAW,
+        // the black point keeps shadows from going milky.
+        scan: ScanParameters(contrast: 1.12, blackPoint: 0.025, whitePoint: 0.8, saturation: 1.06,
+                             whiteBalanceKelvin: 5600))
 
     // MARK: Slide (reversal) films
 

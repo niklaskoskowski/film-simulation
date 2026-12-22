@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		081A03038DC4ADDC8466BED2 /* FilmMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD6F84FFF7ECFEA94078B80 /* FilmMenuView.swift */; };
+		104F08F4936808158A347A36 /* UniversalToneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E73A497A9E97F447A0AC4615 /* UniversalToneTests.swift */; };
 		1290D084A14AA67E6FD67260 /* SourceLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCC9F308B9A536B05C9E28BA /* SourceLoader.swift */; };
 		12B021E6A8D23DC8CF94FF89 /* GrainMicroscopeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39F69DA31EAB3048837E7AEB /* GrainMicroscopeView.swift */; };
 		23480D4DE3BF00D6F0291C3A /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39DDA723DEB0C2C1D0A39A32 /* QueueView.swift */; };
@@ -81,6 +82,7 @@
 		DDD2CEE5BF1468A672A28330 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		DE85A1A2B41C744AD983BF7E /* FilmStock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStock.swift; sourceTree = "<group>"; };
 		E116E9C2DFF43AE6830B9FC1 /* FilmMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmMath.swift; sourceTree = "<group>"; };
+		E73A497A9E97F447A0AC4615 /* UniversalToneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalToneTests.swift; sourceTree = "<group>"; };
 		E8B60F3601B22AB53CF6E9BA /* DevelopmentQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevelopmentQueue.swift; sourceTree = "<group>"; };
 		EF91D54EA4BC9627407B27B6 /* PipelineTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineTypes.swift; sourceTree = "<group>"; };
 		F5179FB615ACAC6933EF8F80 /* FrameRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameRecord.swift; sourceTree = "<group>"; };
@@ -107,6 +109,7 @@
 			children = (
 				A31B3A3FA9B3F02C3E50986B /* FilmMathTests.swift */,
 				87DB15DCE13C8B14B11FF33C /* PipelineImageTests.swift */,
+				E73A497A9E97F447A0AC4615 /* UniversalToneTests.swift */,
 			);
 			path = FilmPhysicsTests;
 			sourceTree = "<group>";
@@ -345,6 +348,7 @@
 			files = (
 				35A206160C5CA5E76C9F16A6 /* FilmMathTests.swift in Sources */,
 				D4223AAC25840F7ECA0B5364 /* PipelineImageTests.swift in Sources */,
+				104F08F4936808158A347A36 /* UniversalToneTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
