@@ -289,6 +289,26 @@ struct StockToneTests {
         #expect(pushed.radiusMean > normal.radiusMean)
     }
 
+    /// The fine grain controls change the grain, never the mean tone of the film.
+    @Test func grainControlsKeepMeanDensity() {
+        let layer = FilmStock.avenue400.layers[1]
+        let base = LayerModel(layer: layer, grainScale: 1, seed: 1)
+        let off = LayerModel(layer: layer, grainScale: 1, seed: 1, grainAmount: 0)
+        let strong = LayerModel(layer: layer, grainScale: 1, seed: 1, grainAmount: 2)
+        let soft = LayerModel(layer: layer, grainScale: 1, seed: 1, cloudSoftness: 1.5)
+        let clumpy = LayerModel(layer: layer, grainScale: 1, seed: 1, sizeSpread: 1.6)
+        #expect(off.fluctuation == 0)
+        #expect(abs(strong.fluctuation - 2 * base.fluctuation) < 1e-6)
+        #expect(soft.radiusMean > base.radiusMean && soft.amplitude < base.amplitude)
+        #expect(clumpy.spread > base.spread)
+        // Full development still gives the stock's density range.
+        for m in [base, soft, clumpy] {
+            let rho = Float(m.count) / (m.cell * m.cell)
+            let full = rho * m.amplitude * 2 * .pi * m.radiusMean * m.radiusMean * exp(2 * m.spread * m.spread)
+            #expect(abs(full - layer.curve.range) < 1e-3)
+        }
+    }
+
     /// Bleach bypass adds neutral silver density: lower saturation, same order of tones.
     @Test func bleachBypassDesaturates() {
         let stock = FilmStock.street400N
@@ -355,3 +375,31 @@ struct StockToneTests {
     }
 }
 
+
+/// The look editor develops from a small linear EXR proxy; it must match a direct develop.
+struct PreviewProxyTests {
+    @Test func proxyDevelopMatchesDirectDevelop() async throws {
+        let jpg = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("web/filmphysics/neon.jpg")
+        guard FileManager.default.fileExists(atPath: jpg.path), let dev = FilmDeveloper.shared else { return }
+        let tmp = FileManager.default.temporaryDirectory
+        let exr = tmp.appendingPathComponent(UUID().uuidString + ".tiff")
+        let stock = FilmStock.avenue400
+        var p = DevelopmentParameters.defaults(for: stock, seed: 7)
+        p.lightAdaptation = 0.8
+        try dev.makePreviewProxy(source: jpg, longEdge: 1800, lightAdaptation: p.lightAdaptation,
+                                 filmKelvin: stock.colorTemperatureKelvin, to: exr)
+        func mean(_ src: URL) async throws -> Float {
+            let out = tmp.appendingPathComponent(UUID().uuidString + ".tiff")
+            let control = DevelopControl(isFast: true, onProgress: { _, _ in }, onThermalTick: { _, _ in })
+            _ = try await dev.develop(DevelopRequest(sourceURL: src, stock: stock, parameters: p, longEdge: 1800,
+                                                     outputTIFF: out), control: control)
+            let px = try dev.readPixels(url: out)
+            return px.map { ($0.x + $0.y + $0.z) / 3 }.reduce(0, +) / Float(max(1, px.count))
+        }
+        let direct = try await mean(jpg)
+        let proxy = try await mean(exr)
+        #expect(direct > 0.02)
+        #expect(abs(proxy - direct) < 0.25 * direct)
+    }
+}

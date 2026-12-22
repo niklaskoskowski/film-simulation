@@ -71,7 +71,7 @@ struct FrameDetailView: View {
         .task(id: "\(version?.id.uuidString ?? "")-\(version?.status.rawValue ?? "")-\(version?.outputFileName ?? "")") {
             await loadImages()
         }
-        .sheet(isPresented: $showScan) {
+        .editorPresentation(isPresented: $showScan) {
             if let frame, let version {
                 ExposureScanView(frame: frame, base: version.parameters) { params in
                     store.addVersion(to: frame.id, parameters: params)

@@ -79,6 +79,12 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
     var halationScale: Float = 1
     /// Emulsion parameter: scales crystal and dye-cloud size (not an overlay strength).
     var grainScale: Float = 1
+    /// Strength of the crystal-by-crystal fluctuation (coating thickness). 0 = grainless.
+    var grainAmount: Float = 1
+    /// Dye-cloud size relative to crystal spacing: soft and smeared vs. crisp dots.
+    var cloudSoftness: Float = 1
+    /// Width of the crystal size distribution: even vs. clumpy grain.
+    var sizeSpread: Float = 1
     /// Deterministic seed for the crystal field.
     var seed: UInt32
     /// Push (+) / pull (−) processing in stops. The film is rated at ISO·2^push
@@ -107,6 +113,9 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
         scan = try c.decodeIfPresent(ScanParameters.self, forKey: .scan) ?? ScanParameters()
         halationScale = try c.decodeIfPresent(Float.self, forKey: .halationScale) ?? 1
         grainScale = try c.decodeIfPresent(Float.self, forKey: .grainScale) ?? 1
+        grainAmount = try c.decodeIfPresent(Float.self, forKey: .grainAmount) ?? 1
+        cloudSoftness = try c.decodeIfPresent(Float.self, forKey: .cloudSoftness) ?? 1
+        sizeSpread = try c.decodeIfPresent(Float.self, forKey: .sizeSpread) ?? 1
         seed = try c.decodeIfPresent(UInt32.self, forKey: .seed) ?? 1
         pushStops = try c.decodeIfPresent(Float.self, forKey: .pushStops) ?? 0
         silverRetention = try c.decodeIfPresent(Float.self, forKey: .silverRetention) ?? 0

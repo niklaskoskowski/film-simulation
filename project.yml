@@ -20,14 +20,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.koskowski.filmphysics
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: FilmPhysics
-        INFOPLIST_KEY_NSCameraUsageDescription: "FilmPhysics uses the camera to capture RAW frames that are developed locally on your iPhone."
+        INFOPLIST_KEY_NSCameraUsageDescription: "FilmPhysics uses the camera to capture RAW frames that are developed locally on your device."
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "FilmPhysics saves developed frames to your photo library when you choose to."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "FilmPhysics imports photos you pick for local development."
         INFOPLIST_FILE: Config/Info.plist
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_UIFileSharingEnabled: YES

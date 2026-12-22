@@ -26,9 +26,7 @@ struct ExposureScanView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    LookPreviewView(preview: preview, hasSource: true)
+            EditorLayout(preview: preview, hasSource: true) {
                     LookEditor(params: $params)
                     HStack(spacing: 8) {
                         TechLabel("Crystal field")
@@ -64,8 +62,6 @@ struct ExposureScanView: View {
                     Text("Halation and grain are properties of the simulated film, not overlays. The original stays untouched.")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.label)
-                }
-                .padding(16)
             }
             .background(Theme.background)
             .navigationTitle("Exposure & Scan")
@@ -81,7 +77,7 @@ struct ExposureScanView: View {
             }
             .onAppear { preview.request(source: store.originalURL(frame), parameters: params, cropZoom: frame.cropZoom ?? 1) }
             .onChange(of: params) { _, p in preview.request(source: store.originalURL(frame), parameters: p, cropZoom: frame.cropZoom ?? 1) }
-            .sheet(item: $savedRecipe) { r in
+            .editorPresentation(item: $savedRecipe) { r in
                 RecipeEditorView(recipe: r, isNew: true)
             }
         }

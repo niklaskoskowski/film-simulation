@@ -168,7 +168,8 @@ struct FilmStock: Codable, Identifiable, Hashable, Sendable {
 
     func layerModels(_ p: DevelopmentParameters) -> [LayerModel] {
         layers.prefix(3).map {
-            LayerModel(layer: $0, grainScale: p.grainScale, seed: p.seed, push: p.pushStops, reversal: isReversal)
+            LayerModel(layer: $0, grainScale: p.grainScale, seed: p.seed, push: p.pushStops, reversal: isReversal,
+                       grainAmount: p.grainAmount, cloudSoftness: p.cloudSoftness, sizeSpread: p.sizeSpread)
         }
     }
 

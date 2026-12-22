@@ -203,6 +203,20 @@ struct CameraPreview: UIViewRepresentable {
         var onTap: ((CGPoint, CGPoint) -> Void)?
         var onLongPress: ((CGPoint, CGPoint) -> Void)?
 
+        /// The UI is portrait-only on iPhone; on iPad it rotates, so the preview has to follow.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let c = previewLayer.connection,
+                  let orientation = window?.windowScene?.effectiveGeometry.interfaceOrientation else { return }
+            let angle: CGFloat = switch orientation {
+            case .landscapeRight: 0
+            case .landscapeLeft: 180
+            case .portraitUpsideDown: 270
+            default: 90
+            }
+            if c.isVideoRotationAngleSupported(angle), c.videoRotationAngle != angle { c.videoRotationAngle = angle }
+        }
+
         @objc func handleTap(_ g: UITapGestureRecognizer) {
             let p = g.location(in: self)
             onTap?(previewLayer.captureDevicePointConverted(fromLayerPoint: p), p)

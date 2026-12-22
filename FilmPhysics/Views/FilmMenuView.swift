@@ -57,7 +57,7 @@ struct FilmMenuView: View {
                     }
                 }
             }
-            .sheet(item: $editing) { r in
+            .editorPresentation(item: $editing) { r in
                 RecipeEditorView(recipe: r, isNew: recipes.recipe(r.id) == nil)
             }
         }
@@ -149,9 +149,7 @@ struct RecipeEditorView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    LookPreviewView(preview: preview, hasSource: source != nil)
+            EditorLayout(preview: preview, hasSource: source != nil) {
                     VStack(alignment: .leading, spacing: 6) {
                         TechLabel("Name")
                         TextField("Recipe name", text: $recipe.name)
@@ -174,8 +172,6 @@ struct RecipeEditorView: View {
                         }
                     }
                     .padding(.top, 6)
-                }
-                .padding(16)
             }
             .background(Theme.background)
             .navigationTitle(isNew ? "New Recipe" : "Edit Recipe")

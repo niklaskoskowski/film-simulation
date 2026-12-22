@@ -11,9 +11,10 @@ final class LookPreview {
     private var task: Task<Void, Never>?
     private var lastKey: String?
     /// Decoded source; the key includes what changes the RAW decode (light adaptation, film balance).
-    private var proxy: (key: String, exr: URL)?
+    private var proxy: (key: String, file: URL)?
 
-    nonisolated static let longEdge = 900
+    /// Preview resolution: bigger on iPad, where the photo fills most of the screen.
+    let longEdge: Int = UIDevice.current.userInterfaceIdiom == .pad ? 1800 : 900
 
     func request(source: URL?, parameters: DevelopmentParameters, cropZoom: Float = 1) {
         guard let source, let dev = FilmDeveloper.shared else { return }
@@ -33,23 +34,25 @@ final class LookPreview {
             let adaptation = p.lightAdaptation
             let proxyKey = "\(source.path)|\(adaptation)|\(filmK)|\(cropZoom)"
             if let proxy, proxy.key == proxyKey {
-                src = proxy.exr
+                src = proxy.file
             } else {
-                let exr = FileManager.default.temporaryDirectory.appendingPathComponent("look-proxy-\(UUID().uuidString).exr")
-                let ok = await Task.detached(priority: .userInitiated) {
-                    (try? dev.makePreviewProxy(source: source, longEdge: Self.longEdge, lightAdaptation: adaptation,
+                let exr = FileManager.default.temporaryDirectory.appendingPathComponent("look-proxy-\(UUID().uuidString).tiff")
+                let edge = longEdge
+            let ok = await Task.detached(priority: .userInitiated) {
+                    (try? dev.makePreviewProxy(source: source, longEdge: edge, lightAdaptation: adaptation,
                                                filmKelvin: filmK, cropZoom: cropZoom, to: exr)) != nil
                 }.value
                 if ok {
-                    if let old = proxy { try? FileManager.default.removeItem(at: old.exr) }
+                    if let old = proxy { try? FileManager.default.removeItem(at: old.file) }
                     proxy = (proxyKey, exr)
                 }
                 src = ok ? exr : source
             }
+            let edge = longEdge
             guard !Task.isCancelled else { return }
             let out = FileManager.default.temporaryDirectory.appendingPathComponent("look-preview-\(UUID().uuidString).jpg")
             let req = DevelopRequest(sourceURL: src, stock: FilmStock.stock(id: p.filmStockID), parameters: p,
-                                     longEdge: Self.longEdge, outputJPEG: out)
+                                     longEdge: edge, outputJPEG: out)
             let control = DevelopControl(isFast: true, onProgress: { _, _ in }, onThermalTick: { _, _ in })
             let img: UIImage? = await Task.detached(priority: .userInitiated) {
                 defer { try? FileManager.default.removeItem(at: out) }
@@ -67,6 +70,8 @@ final class LookPreview {
 struct LookPreviewView: View {
     var preview: LookPreview
     var hasSource: Bool
+    /// Fill the space it is given (iPad side-by-side) instead of a fixed 3:2 strip.
+    var fill = false
 
     var body: some View {
         ZStack {
@@ -79,7 +84,8 @@ struct LookPreviewView: View {
                     .padding()
             }
         }
-        .aspectRatio(3.0 / 2.0, contentMode: .fit)
+        .aspectRatio(fill ? nil : 3.0 / 2.0, contentMode: .fit)
+        .frame(maxWidth: fill ? .infinity : nil, maxHeight: fill ? .infinity : nil)
         .overlay(alignment: .topTrailing) {
             if preview.busy {
                 HStack(spacing: 5) {
@@ -92,6 +98,60 @@ struct LookPreviewView: View {
             }
         }
         .overlay(Rectangle().strokeBorder(Theme.stroke, lineWidth: 0.5))
+    }
+}
+
+/// Photo and controls of a look editor. Wide screens (iPad) put the photo on the left
+/// and the controls in a scrolling column on the right, like a desktop raw editor;
+/// compact screens stack them.
+struct EditorLayout<Controls: View>: View {
+    var preview: LookPreview
+    var hasSource: Bool
+    @ViewBuilder var controls: () -> Controls
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        if sizeClass == .regular {
+            HStack(spacing: 0) {
+                LookPreviewView(preview: preview, hasSource: hasSource, fill: true)
+                    .padding(16)
+                Rectangle().fill(Theme.stroke).frame(width: 0.5)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) { controls() }
+                        .padding(16)
+                }
+                .frame(width: 380)
+            }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    LookPreviewView(preview: preview, hasSource: hasSource)
+                    controls()
+                }
+                .padding(16)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Full screen on iPad (room for photo and controls side by side), a sheet on iPhone.
+    @ViewBuilder
+    func editorPresentation<Item: Identifiable, C: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> C) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            fullScreenCover(item: item, content: content)
+        } else {
+            sheet(item: item, content: content)
+        }
+    }
+
+    @ViewBuilder
+    func editorPresentation<C: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> C) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            fullScreenCover(isPresented: isPresented, content: content)
+        } else {
+            sheet(isPresented: isPresented, content: content)
+        }
     }
 }
 
@@ -132,8 +192,16 @@ struct LookEditor: View {
                 }
             }
             section("Emulsion") {
+                SettingSlider(title: "Grain amount", value: $params.grainAmount, range: 0...2.5, step: 0.05, origin: 1,
+                              format: { $0 == 0 ? "Off" : String(format: "%.2f×", $0) })
                 SettingSlider(title: "Crystal size", value: $params.grainScale, range: 0.6...1.8, step: 0.05, origin: 1,
                               format: { String(format: "%.2f×", $0) })
+                SettingSlider(title: "Cloud softness", value: $params.cloudSoftness, range: 0.6...1.8, step: 0.05, origin: 1,
+                              format: { String(format: "%.2f×", $0) })
+                SettingSlider(title: "Size spread", value: $params.sizeSpread, range: 0.4...1.8, step: 0.05, origin: 1,
+                              format: { String(format: "%.2f×", $0) })
+                Text("Amount: how visible the grain is. Size: bigger crystals, coarser grain. Softness: smeared vs. crisp dye clouds. Spread: even vs. clumpy.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.label)
                 SettingSlider(title: "Halation", value: $params.halationScale, range: 0...2.5, step: 0.05, origin: 1,
                               format: { String(format: "%.2f×", $0) })
             }
@@ -170,6 +238,9 @@ struct LookEditor: View {
                 params.exposureEV = keep.exposureEV
                 params.pushStops = keep.pushStops
                 params.grainScale = keep.grainScale
+                params.grainAmount = keep.grainAmount
+                params.cloudSoftness = keep.cloudSoftness
+                params.sizeSpread = keep.sizeSpread
                 params.halationScale = keep.halationScale
                 params.silverRetention = s.isMono || s.isReversal ? 0 : keep.silverRetention
                 params.lightAdaptation = keep.lightAdaptation

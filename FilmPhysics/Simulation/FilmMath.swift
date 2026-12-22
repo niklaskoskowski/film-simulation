@@ -149,15 +149,22 @@ struct LayerModel: Sendable {
     ///   - push: development push (+) / pull (−) in stops. Longer development lets
     ///     crystals with weaker latent images develop (speed ↑), steepens the curve,
     ///     adds chemical fog and grows the dye clouds.
-    init(layer: EmulsionLayer, grainScale: Float, seed: UInt32, push: Float = 0, reversal: Bool = false) {
+    ///   - grainAmount: scales the stochastic part of the density (coating thickness: fewer
+    ///     independent crystal sheets → more visible grain). 0 = the exact mean density, grainless.
+    ///   - cloudSoftness: dye-cloud size relative to the crystal spacing (soft, overlapping
+    ///     clouds vs. crisp, separate dots). Mean density is kept.
+    ///   - sizeSpread: width of the crystal size distribution (uniform vs. clumpy grain).
+    init(layer: EmulsionLayer, grainScale: Float, seed: UInt32, push: Float = 0, reversal: Bool = false,
+         grainAmount: Float = 1, cloudSoftness: Float = 1, sizeSpread: Float = 1) {
         let g = max(0.4, min(3, grainScale))
+        let soft = max(0.4, min(2.5, cloudSoftness))
         let pp = max(-2, min(3, push))
         let cloudGrowth = 1 + 0.05 * pp
         self.reversal = reversal
         channel = layer.channel.rawValue
         cell = layer.cellMicrometers * g
-        radiusMean = layer.cloudRadiusMicrometers * g * cloudGrowth
-        spread = layer.radiusSpread
+        radiusMean = layer.cloudRadiusMicrometers * g * cloudGrowth * soft
+        spread = layer.radiusSpread * max(0.2, min(2.5, sizeSpread))
         mu = layer.curve.speedLogE - FilmMath.pushSpeedGain * pp
         sigma = layer.curve.thresholdSigma / max(0.5, 1 + FilmMath.pushContrastGain * pp)
         sizeShift = layer.sizeSensitivity
@@ -166,7 +173,7 @@ struct LayerModel: Sendable {
         layerSeed = FilmMath.layerSeed(seed: seed, channel: layer.channel.rawValue)
         depth = layer.depthMicrometers
         thickness = layer.thicknessMicrometers
-        fluctuation = 1 / sqrt(max(1, layer.grainSheets))
+        fluctuation = max(0, min(4, grainAmount)) / sqrt(max(1, layer.grainSheets))
         range = layer.curve.range
         // Full development must give `range` on average:
         // ρ · A · 2π · E[r²] = range, E[r²] = r̄² · exp(2 s²) for log-normal sizes.

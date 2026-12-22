@@ -300,12 +300,17 @@ final class FilmDeveloper: @unchecked Sendable {
         let linear = try SourceLoader.linearImage(url: source, maxLongEdge: longEdge,
                                                   lightAdaptation: lightAdaptation, filmKelvin: filmKelvin,
                                                   cropZoom: cropZoom)
-        try ciContext.writeOpenEXRRepresentation(of: linear, to: url, options: [:])
+        try writeLinearProxy(linear, to: url)
+    }
+
+    /// Half-float linear TIFF. (OpenEXR written by Core Image came out as NaN on iPad.)
+    func writeLinearProxy(_ image: CIImage, to url: URL) throws {
+        try ciContext.writeTIFFRepresentation(of: image, to: url, format: .RGBAh, colorSpace: linearSpace)
     }
 
     func developForTest(linear: CIImage, stock: FilmStock, parameters: DevelopmentParameters) async throws -> [SIMD4<Float>] {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".exr")
-        try ciContext.writeOpenEXRRepresentation(of: linear, to: tmp, options: [:])
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tiff")
+        try writeLinearProxy(linear, to: tmp)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let control = DevelopControl(isFast: false, onProgress: { _, _ in }, onThermalTick: { _, _ in })
         let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tiff")
