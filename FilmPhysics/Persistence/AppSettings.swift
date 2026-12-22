@@ -50,7 +50,7 @@ final class AppSettings {
 
     init() {
         // One-time move to the new everyday default film (the slide film was the old default).
-        var stockID = d.string(forKey: "defaultStockID") ?? FilmStock.avenue400.id
+        var stockID = d.string(forKey: "defaultStockID") ?? FilmStock.universal100.id
         if !d.bool(forKey: "migratedDefaultToAvenue") {
             d.set(true, forKey: "migratedDefaultToAvenue")
             if stockID == FilmStock.meridian100R.id {
@@ -69,6 +69,18 @@ final class AppSettings {
     }
 
     var defaultStock: FilmStock { FilmStock.stock(id: defaultStockID) }
+
+    /// One-time switch to the Universal profile as the standard look: its film becomes the
+    /// default film and its recipe (C1) the active one.
+    func adoptUniversalDefault(_ recipes: RecipeStore) {
+        let flag = "defaultUniversalV1"
+        guard !d.bool(forKey: flag) else { return }
+        d.set(true, forKey: flag)
+        defaultStockID = FilmStock.universal100.id
+        if let r = recipes.recipes.first(where: { $0.parameters.filmStockID == FilmStock.universal100.id }) {
+            activeRecipeID = r.id
+        }
+    }
 
     func parameters(for stock: FilmStock) -> DevelopmentParameters {
         var p = DevelopmentParameters.defaults(for: stock)

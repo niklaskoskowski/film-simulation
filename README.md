@@ -19,10 +19,12 @@ Everything runs on the device (Metal). No account, no cloud, no analytics, no tr
 
 ## Film stocks
 
-Twelve films with our own names, modelled on classic analog film types. Each one is a set of physical parameters (crystal size by speed, threshold spread from the curve's gamma, spectral cross-talk, anti-halation backing, chemical process). No colour lookups.
+Fourteen films with our own names, modelled on classic analog film types. Each one is a set of physical parameters (crystal size by speed, threshold spread from the curve's gamma, spectral cross-talk, anti-halation backing, chemical process). No colour lookups.
 
 | Stock | Type | Idea |
 |---|---|---|
+| **Universal 100** | Negative · Universal | The default. Clean all-round look close to an edited RAW: bright print whites, open shadows, fine grain, faint glow. |
+| **Avenue 400** | Negative · Street | Balanced street negative, ISO 400 grain and a soft red-orange halation. |
 | **Meridian 100R** | Slide · Standard | Daylight reversal film: neutral, clean whites, short latitude. |
 | **Vivant 50R** | Slide · Vivid | Strong interlayer inhibition (negative cross-talk) pushes colours apart; the finest grain. |
 | **Aster 100R** | Slide · Soft | Lower gamma, gentle separation, warm skin. |

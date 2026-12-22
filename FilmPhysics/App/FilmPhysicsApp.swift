@@ -5,12 +5,15 @@ struct FilmPhysicsApp: App {
     @State private var settings: AppSettings
     @State private var store: FrameStore
     @State private var queue: DevelopmentQueue
-    @State private var recipes = RecipeStore()
+    @State private var recipes: RecipeStore
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let settings = AppSettings()
         let store = FrameStore()
+        let recipes = RecipeStore()
+        settings.adoptUniversalDefault(recipes)
+        _recipes = State(initialValue: recipes)
         _settings = State(initialValue: settings)
         _store = State(initialValue: store)
         _queue = State(initialValue: DevelopmentQueue(store: store, settings: settings))
