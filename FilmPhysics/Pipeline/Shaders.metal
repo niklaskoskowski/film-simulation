@@ -38,6 +38,11 @@ struct LayerGPU {
     float meanMu;          // r²-weighted mean threshold (log10 E)
     float meanSigma;       // spread of that threshold incl. size sensitivity
     uint reversal;         // 1 = dye forms at crystals the first developer left
+    float fastShare;       // fast crystal population (0 = none)
+    float fastMu;
+    float fastSigma;
+    float fastMeanMu;
+    float fastMeanSigma;
 };
 
 struct DevelopUniforms {
@@ -169,6 +174,7 @@ kernel void addHalationKernel(texture2d<float, access::read> exposure [[texture(
 
 struct ScatterUniforms {
     float3 sigmaPx;        // R, G, B record; deeper layers scatter more
+    float decay;           // > 0: measured exponential kernel instead
     int2 step;             // (1,0) or (0,1)
     int radius;
 };
@@ -182,7 +188,7 @@ kernel void scatterKernel(texture2d<float, access::read> src [[texture(0)]],
     float3 k = -0.5 / max(u.sigmaPx * u.sigmaPx, 1e-6);
     float3 acc = 0.0, sum = 0.0;
     for (int i = -u.radius; i <= u.radius; i++) {
-        float3 w = exp(k * float(i * i));
+        float3 w = u.decay > 0 ? float3(pow(u.decay, float(abs(i)))) : exp(k * float(i * i));
         acc += w * src.read(uint2(clamp(int2(gid) + u.step * i, int2(0), hi))).rgb;
         sum += w;
     }
@@ -280,7 +286,12 @@ inline float layerDensity(float2 p, constant LayerGPU &L, float pixelSigma, floa
                 h = pcg(h);
                 float u5 = unitf(h); h = pcg(h);
                 float u6 = unitf(h);
-                float threshold = L.mu + L.sigma * gaussf(u5, u6) - L.sizeShift * log10(sizeFactor) * 2.0;
+                float mu = L.mu, sigma = L.sigma;
+                if (L.fastShare > 0) {
+                    h = pcg(h);
+                    if (unitf(h) < L.fastShare) { mu = L.fastMu; sigma = L.fastSigma; }
+                }
+                float threshold = mu + sigma * gaussf(u5, u6) - L.sizeShift * log10(sizeFactor) * 2.0;
                 float2 tp = pos / umPerPixel;
                 float e = exposure.sample(s, tp)[L.channel];
                 bool developed = log10(max(e, 1e-6)) >= threshold;
@@ -293,6 +304,7 @@ inline float layerDensity(float2 p, constant LayerGPU &L, float pixelSigma, floa
     // expected density and scale only the fluctuation by 1/sqrt(sheets).
     float logEp = log10(max(exposure.sample(s, p / umPerPixel)[L.channel], 1e-6));
     float pdev = normcdf((logEp - L.meanMu) / L.meanSigma);
+    if (L.fastShare > 0) pdev = mix(pdev, normcdf((logEp - L.fastMeanMu) / L.fastMeanSigma), L.fastShare);
     float mean = L.range * (L.reversal != 0 ? 1.0 - pdev : pdev);
     return L.dMin + mean + L.fluctuation * (d - mean);
 }

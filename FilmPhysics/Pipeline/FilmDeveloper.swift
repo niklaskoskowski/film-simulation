@@ -201,7 +201,7 @@ final class FilmDeveloper: @unchecked Sendable {
         // Stage 2 — scatter in the emulsion and development inhibitors.
         let layers = stock.layerModels(params)
         let latentTex = exposureTex // reuse: what the crystals finally see
-        try await applyEmulsionOptics(exposure: etotTex, into: latentTex, layers: layers, params: params,
+        try await applyEmulsionOptics(exposure: etotTex, into: latentTex, layers: layers, optics: stock.optics, params: params,
                                       umPerPx: umPerPx, mono: mono)
         tickThermal()
 
@@ -404,7 +404,7 @@ final class FilmDeveloper: @unchecked Sendable {
     // MARK: - Emulsion optics
 
     /// Scatter (exposure is overwritten as scratch) and inhibitors → `dst`.
-    private func applyEmulsionOptics(exposure: MTLTexture, into dst: MTLTexture, layers: [LayerModel],
+    private func applyEmulsionOptics(exposure: MTLTexture, into dst: MTLTexture, layers: [LayerModel], optics: MeasuredOptics?,
                                      params: DevelopmentParameters, umPerPx: Float, mono: Bool) async throws {
         var sigma = SIMD3<Float>(repeating: 0)
         for l in layers { sigma[l.channel] = EmulsionOptics.scatterSigma(depth: l.depth) / umPerPx }
@@ -422,22 +422,26 @@ final class FilmDeveloper: @unchecked Sendable {
         let w = exposure.width, h = exposure.height
         for (src, out, step) in [(exposure, dst, SIMD2<Int32>(1, 0)), (dst, exposure, SIMD2<Int32>(0, 1))] {
             var su = ScatterUniforms(sigmaPx: sigma, step: step, radius: Int32(max(1, (3 * sigma.max()).rounded(.up))))
+            if let optics {
+                su.decay = EmulsionOptics.scatterDecay(length: optics.scatterLength, umPerPx: umPerPx)
+                su.radius = Int32(max(1, min(24, (log(0.002) / log(max(su.decay, 1e-4))).rounded(.up))))
+            }
             encode(scatterPSO, [src, out], w, h) { $0.setBytes(&su, length: MemoryLayout<ScatterUniforms>.stride, index: 0) }
         }
 
         // One activity curve for all records: a neutral grey releases the same inhibitor in
         // every layer and stays neutral.
         let n = Float(max(1, layers.count)), amount = max(0, params.edgeEffect)
-        var iu = InhibitUniforms(mu: layers.map(\.meanThresholdMu).reduce(0, +) / n,
-                                 sigma: layers.map(\.meanThresholdSigma).reduce(0, +) / n,
-                                 own: amount * (mono ? EmulsionOptics.ownMono : EmulsionOptics.own),
-                                 cross: mono ? 0 : amount * EmulsionOptics.cross)
+        var iu = InhibitUniforms(mu: layers.map(\.overallMu).reduce(0, +) / n,
+                                 sigma: layers.map(\.overallSigma).reduce(0, +) / n,
+                                 own: amount * (optics?.own ?? (mono ? EmulsionOptics.ownMono : EmulsionOptics.own)),
+                                 cross: mono ? 0 : amount * (optics?.cross ?? EmulsionOptics.cross))
         // The inhibitor is smooth: half resolution is enough while its spread covers several pixels.
         let f = umPerPx < 6 ? 2 : 1
         let act = try makeTexture(max(1, w / f), max(1, h / f)), spread = try makeTexture(act.width, act.height)
         let len = MemoryLayout<InhibitUniforms>.stride
         encode(activityPSO, [exposure, act], act.width, act.height) { $0.setBytes(&iu, length: len, index: 0) }
-        let blur = MPSImageGaussianBlur(device: device, sigma: EmulsionOptics.inhibitorSpread / (umPerPx * Float(f)))
+        let blur = MPSImageGaussianBlur(device: device, sigma: (optics?.inhibitorSpread ?? EmulsionOptics.inhibitorSpread) / (umPerPx * Float(f)))
         blur.edgeMode = .clamp
         blur.encode(commandBuffer: cb, sourceTexture: act, destinationTexture: spread)
         encode(inhibitPSO, [exposure, spread, dst], w, h) { $0.setBytes(&iu, length: len, index: 0) }

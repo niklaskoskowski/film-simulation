@@ -32,7 +32,7 @@ struct PhysicsCalibrationTests {
 
     /// Published values: Ektachrome E100 8, Velvia 50 8–9, Tri-X 400 17.
     @Test func granularityMatchesPublishedFilms() {
-        for stock in FilmStock.all {
+        for stock in FilmStock.all where stock.optics == nil {   // data-sheet stocks: DataSheetTests
             let rms = Self.rmsGranularity(stock, .defaults(for: stock, seed: 3))
             // ISO 100 colour film ≈ 8.5, about 1.23× per stop; conventional B&W runs a little higher.
             let target = (stock.isMono ? 10 : 8.5) * pow(Float(stock.iso) / 100, 0.3)

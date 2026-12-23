@@ -35,7 +35,7 @@ enum FilmMath {
     static let pushFog: Float = 0.035
 
     static func developProbability(logE: Float, curve: CharacteristicCurve) -> Float {
-        normalCDF((logE - curve.speedLogE) / curve.thresholdSigma)
+        curve.developed(logE)
     }
 
     static func expectedDensity(logE: Float, curve: CharacteristicCurve) -> Float {
@@ -147,6 +147,10 @@ struct LayerModel: Sendable {
     var range: Float
     /// Reversal (slide) process: dye forms where the first developer did *not* develop.
     var reversal: Bool
+    /// Fast crystal population (0 = none), see `FastCrystals`.
+    var fastShare: Float = 0
+    var fastMu: Float = 0
+    var fastSigma: Float = 1
 
     /// - Parameters:
     ///   - push: development push (+) / pull (−) in stops. Longer development lets
@@ -171,6 +175,18 @@ struct LayerModel: Sendable {
         mu = layer.curve.speedLogE - FilmMath.pushSpeedGain * pp
         sigma = layer.curve.thresholdSigma / max(0.5, 1 + FilmMath.pushContrastGain * pp)
         sizeShift = layer.sizeSensitivity
+        if let f = layer.curve.fast {
+            // A measured curve already contains the size effect (bigger crystals are faster):
+            // take it out of the thresholds so the crystal field reproduces the measurement.
+            let s = layer.radiusSpread, st = 2 * layer.sizeSensitivity * s / log(10)
+            let shift = 2 * s * st, steep = max(0.5, 1 + FilmMath.pushContrastGain * pp)
+            func own(_ v: Float) -> Float { sqrt(max(0.01, v * v - st * st)) / steep }
+            mu += shift
+            sigma = own(layer.curve.thresholdSigma)
+            fastShare = f.share
+            fastMu = f.speedLogE - FilmMath.pushSpeedGain * pp + shift
+            fastSigma = own(f.sigma)
+        }
         dMin = layer.curve.dMin + FilmMath.pushFog * max(0, pp)
         count = max(1, min(4, layer.crystalsPerCell))
         layerSeed = FilmMath.layerSeed(seed: seed, channel: layer.channel.rawValue)
@@ -189,13 +205,24 @@ struct LayerModel: Sendable {
     /// Each crystal contributes ∝ r², so its threshold is averaged with r² weights:
     /// with g ~ N(0,1), r² e^{…} reweights g to N(2s, 1) and the size-dependent
     /// threshold shift becomes gaussian with mean μT and spread σT.
-    var meanThresholdMu: Float { mu - 2 * sizeShift * spread * 2 * spread / log(10) }
-    var meanThresholdSigma: Float {
+    var meanThresholdMu: Float { mu - meanSizeShift }
+    var meanThresholdSigma: Float { withSizeSpread(sigma) }
+    var fastMeanMu: Float { fastMu - meanSizeShift }
+    var fastMeanSigma: Float { withSizeSpread(fastSigma) }
+    private var meanSizeShift: Float { 2 * sizeShift * spread * 2 * spread / log(10) }
+    private func withSizeSpread(_ s: Float) -> Float {
         let st = 2 * sizeShift * spread / log(10)
-        return sqrt(sigma * sigma + st * st)
+        return sqrt(s * s + st * st)
+    }
+    /// Centre and width of all thresholds together (both populations).
+    var overallMu: Float { (1 - fastShare) * meanThresholdMu + fastShare * fastMeanMu }
+    var overallSigma: Float {
+        let a = meanThresholdSigma, b = fastMeanSigma, d = meanThresholdMu - fastMeanMu
+        return sqrt((1 - fastShare) * a * a + fastShare * b * b + fastShare * (1 - fastShare) * d * d)
     }
     func expectedDevelopedDensity(logE: Float) -> Float {
-        let p = FilmMath.normalCDF((logE - meanThresholdMu) / meanThresholdSigma)
+        var p = FilmMath.normalCDF((logE - meanThresholdMu) / meanThresholdSigma)
+        if fastShare > 0 { p += fastShare * (FilmMath.normalCDF((logE - fastMeanMu) / fastMeanSigma) - p) }
         return range * (reversal ? 1 - p : p)
     }
 
@@ -245,7 +272,9 @@ enum CrystalField {
         let g1 = max(-2.5, min(2.5, FilmMath.gaussian(u3, u4)))
         let sizeFactor = exp(layer.spread * g1)
         let g2 = FilmMath.gaussian(u5, u6)
-        let threshold = layer.mu + layer.sigma * g2 - layer.sizeShift * log10(sizeFactor) * 2
+        // The fast crystals are coated on top of the slow ones.
+        let fast = u7 < layer.fastShare
+        let threshold = (fast ? layer.fastMu : layer.mu) + (fast ? layer.fastSigma : layer.sigma) * g2 - layer.sizeShift * log10(sizeFactor) * 2
         return Crystal(position: pos, radius: layer.radiusMean * sizeFactor,
                        thresholdLogE: threshold, depth: u7, channel: layer.channel)
     }

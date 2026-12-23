@@ -36,8 +36,18 @@ struct LayerGPU {
     var meanMu: Float = 0
     var meanSigma: Float = 1
     var reversal: UInt32 = 0
+    var fastShare: Float = 0
+    var fastMu: Float = 0
+    var fastSigma: Float = 1
+    var fastMeanMu: Float = 0
+    var fastMeanSigma: Float = 1
 
     init(_ m: LayerModel) {
+        fastShare = m.fastShare
+        fastMu = m.fastMu
+        fastSigma = m.fastSigma
+        fastMeanMu = m.fastMeanMu
+        fastMeanSigma = m.fastMeanSigma
         cell = m.cell
         radiusMean = m.radiusMean
         spread = m.spread
@@ -109,6 +119,8 @@ struct ScanUniforms {
 /// roll-off into paper white and the deep but smooth blacks of a real print.
 struct ScatterUniforms {
     var sigmaPx: SIMD3<Float>
+    /// > 0: exponential kernel decay^|i| instead of the gaussians.
+    var decay: Float = 0
     var step: SIMD2<Int32>
     var radius: Int32
 }
@@ -124,6 +136,16 @@ struct InhibitUniforms {
 enum EmulsionOptics {
     /// Scatter grows with the depth the light has travelled. Kept below what real colour film
     /// shows (red record σ ≈ 4 µm) on purpose: the picture should stay crisp.
+    /// Per-pixel decay of an exponential line spread of length λ, chosen so the sampled kernel
+    /// has the film's exact MTF at 50 cycles/mm (or as high as the pixels resolve).
+    static func scatterDecay(length: Float, umPerPx: Float) -> Float {
+        let f = min(0.05, 0.35 / umPerPx)               // cycles per µm
+        let x = 2 * Float.pi * length * f
+        let m = 1 / (1 + x * x), c = cos(2 * .pi * f * umPerPx)
+        let b = 1 - m * c, a = 1 - m
+        return (b - sqrt(max(0, b * b - a * a))) / a
+    }
+
     static func scatterSigma(depth: Float) -> Float { 0.8 + 0.1 * depth }
     /// How far the inhibitor diffuses in the wet emulsion (gaussian σ, µm).
     static let inhibitorSpread: Float = 15
@@ -184,7 +206,7 @@ enum ScanModel {
         for m in models { mid[m.channel] = m.dMin + m.expectedDevelopedDensity(logE: 0) }
         if models.count == 1 { mid = SIMD3(repeating: mid[models[0].channel]) }
         // Reversal film gets *less* dense with more light, so every brightening shift flips sign.
-        let gammas = SIMD3<Float>(layers.map { $0.curve.gamma }) * (stock.isReversal ? -1 : 1)
+        let gammas = SIMD3<Float>(layers.map { $0.curve.printGamma }) * (stock.isReversal ? -1 : 1)
         var gains = mono ? SIMD3<Float>(repeating: 1)
             : FilmMath.whiteBalanceGains(stockKelvin: stock.colorTemperatureKelvin,
                                          targetKelvin: p.scan.whiteBalanceKelvin)

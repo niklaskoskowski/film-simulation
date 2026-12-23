@@ -19,7 +19,7 @@ Everything runs on the device (Metal). No account, no cloud, no analytics, no tr
 
 ## Film stocks
 
-Fourteen films with our own names, modelled on classic analog film types. Each one is a set of physical parameters (crystal size by speed, threshold spread from the curve's gamma, spectral cross-talk, anti-halation backing, chemical process). No colour lookups.
+Fifteen films with our own names, modelled on classic analog film types. Each one is a set of physical parameters (crystal size by speed, threshold spread from the curve's gamma, spectral cross-talk, anti-halation backing, chemical process). No colour lookups.
 
 | Stock | Type | Idea |
 |---|---|---|
@@ -29,6 +29,7 @@ Fourteen films with our own names, modelled on classic analog film types. Each o
 | **Vivant 50R** | Slide · Vivid | Strong interlayer inhibition (negative cross-talk) pushes colours apart; the finest grain. |
 | **Aster 100R** | Slide · Soft | Lower gamma, gentle separation, warm skin. |
 | **Archive 64R** | Slide · Classic | Positive cross-talk mutes greens and skies, reds stay firm, hard shadows. |
+| **Pacific 200N** | Negative · Data sheet | Rebuilt from published measurements of an ISO 200 consumer negative: density curves (fast + slow crystals), spectral sensitivity, MTF and RMS granularity 4, each checked by a test. |
 | **Studio 160N** | Negative · Portrait | Low contrast, huge latitude, fine grain. |
 | **Street 400N** | Negative · Everyday | Punchy, green-cyan shadows (fast green record), visible grain. |
 | **Summer 200N** | Negative · Warm | Fast red / slow blue record: golden highlights. |

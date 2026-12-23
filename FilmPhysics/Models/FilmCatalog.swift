@@ -9,7 +9,7 @@ extension FilmStock {
     static let all: [FilmStock] = [
         .avenue400, .universal100,
         .meridian100R, .vivant50R, .aster100R, .archive64R,
-        .studio160N, .street400N, .summer200N, .cine250D,
+        .pacific200N, .studio160N, .street400N, .summer200N, .cine250D,
         .ember640T, .inverse640T,
         .silverline100, .nocturneBW,
     ]
@@ -44,7 +44,7 @@ extension FilmStock {
         matrix: Matrix3x3,
         curves: [CharacteristicCurve],   // R, G, B
         antiHalation: Float, backReflection: Float = 0.5, halationThreshold: Float = 2.2,
-        mask: SIMD3<Float>, window: SIMD2<Float>, scan: ScanParameters
+        mask: SIMD3<Float>, window: SIMD2<Float>, sheets: Float? = nil, scan: ScanParameters
     ) -> FilmStock {
         let g = Grain.forISO(iso)
         let layerSpec: [(LayerChannel, Float, Float, Float, SIMD3<Float>)] = [
@@ -57,7 +57,7 @@ extension FilmStock {
                           cellMicrometers: g.cell * k, crystalsPerCell: 3,
                           cloudRadiusMicrometers: g.radius * k, radiusSpread: g.spread + 0.02 * (k - 1) * 10,
                           sizeSensitivity: 0.45, curve: curves[ch.rawValue], dyeDisplayRGB: dye,
-                          grainSheets: g.sheets)
+                          grainSheets: sheets ?? g.sheets)
         }
         var s = FilmStock(
             id: id, name: name, iso: iso, type: .color, summary: summary,
@@ -120,6 +120,37 @@ extension FilmStock {
         // the black point keeps shadows from going milky.
         scan: ScanParameters(contrast: 1.12, blackPoint: 0.025, whitePoint: 0.8, saturation: 1.06,
                              whiteBalanceKelvin: 5600))
+
+    // MARK: Rebuilt from a data sheet
+
+    /// Japanese ISO 200 consumer negative, rebuilt from the maker's published measurements:
+    /// - characteristic curves traced from the plot (log H −1.3 = mid-grey at ISO 200), each
+    ///   record as fast + slow crystals, RMS error below 0.01 density,
+    /// - colour from the spectral sensitivity curves: the matrix that maps linear sRGB to the
+    ///   three records over 500 reflectances under daylight,
+    /// - MTF curve and RMS granularity 4,
+    /// - base density / mask from the D-min values.
+    /// Not on the sheet, so estimated: halation strength and how the print is made.
+    static let pacific200N: FilmStock = {
+        func record(_ slow: Float, _ mu: Float, _ sigma: Float, _ fast: Float, _ fastMu: Float, _ fastSigma: Float) -> CharacteristicCurve {
+            let range = slow + fast
+            return CharacteristicCurve(dMin: 0.10, dMax: 0.10 + range, speedLogE: mu, gamma: range * 0.398_942_3 / sigma,
+                                       fast: FastCrystals(share: fast / range, speedLogE: fastMu, sigma: fastSigma))
+        }
+        var s = colour(
+            id: "pacific200n", name: "Pacific 200N", iso: 200, family: "Negative · Data sheet",
+            summary: "ISO 200 consumer negative rebuilt from published measurements: its real density curves, colour sensitivity, sharpness and very fine grain. Natural skin, clean greens, wide latitude.",
+            process: .negative, kelvin: 5500,
+            matrix: Matrix3x3([0.757, 0.180, 0.063], [0.048, 0.896, 0.056], [0.026, 0.090, 0.884]),
+            curves: [record(1.951, 0.638, 1.191, 0.207, -0.946, 0.424),
+                     record(1.977, 0.981, 1.131, 0.517, -0.779, 0.505),
+                     record(1.901, 1.173, 1.116, 0.750, -0.665, 0.600)],
+            antiHalation: 0.88, mask: [0.957, 0.486, 0.239], window: [-2.0, 1.6],
+            sheets: 297,
+            scan: ScanParameters(contrast: 1.08, blackPoint: 0.025, whitePoint: 0.84, saturation: 1.25, whiteBalanceKelvin: 5500))
+        s.optics = MeasuredOptics(scatterLength: 3.24, inhibitorSpread: 80, own: 0.17, cross: 0.03)
+        return s
+    }()
 
     // MARK: Slide (reversal) films
 

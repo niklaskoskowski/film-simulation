@@ -31,7 +31,8 @@ struct FilmMathTests {
                     #expect(d >= layer.curve.dMin - 1e-5 && d <= layer.curve.dMax + 1e-5)
                     last = d
                 }
-                // Slope at the speed point equals gamma.
+                // Slope at the speed point equals gamma (curves of a single crystal population).
+                guard layer.curve.fast == nil else { continue }
                 let c = layer.curve
                 let h: Float = 0.001
                 let slope = (FilmMath.expectedDensity(logE: c.speedLogE + h, curve: c)

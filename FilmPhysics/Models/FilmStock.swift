@@ -70,6 +70,39 @@ struct CharacteristicCurve: Codable, Hashable, Sendable {
     /// Standard deviation (log10 units) of crystal thresholds that produces `gamma`.
     /// Slope of range·Φ((x-μ)/σ) at μ is range·φ(0)/σ.
     var thresholdSigma: Float { range * 0.398_942_3 / gamma }
+
+    /// Second, faster crystal population. Colour films coat each record as two or three
+    /// sublayers of different speed; a measured curve needs at least two to be matched.
+    /// With it, speed and gamma above describe the slow crystals.
+    var fast: FastCrystals?
+
+    /// Share of the density developed at a log exposure.
+    func developed(_ logE: Float) -> Float {
+        let slow = FilmMath.normalCDF((logE - speedLogE) / thresholdSigma)
+        guard let f = fast else { return slow }
+        return (1 - f.share) * slow + f.share * FilmMath.normalCDF((logE - f.speedLogE) / f.sigma)
+    }
+
+    /// Slope dD/dlogE around mid-grey, what a printing filter acts on.
+    var printGamma: Float {
+        fast == nil ? gamma : range * (developed(0.15) - developed(-0.15)) / 0.3
+    }
+}
+
+struct FastCrystals: Codable, Hashable, Sendable {
+    /// Fraction of the full density they carry.
+    var share: Float
+    var speedLogE: Float
+    var sigma: Float
+}
+
+/// Measured sharpness of a stock, replacing the generic values in `EmulsionOptics`.
+struct MeasuredOptics: Codable, Hashable, Sendable {
+    /// Scatter as an exponential line spread exp(−|x|/λ), λ in µm: MTF 1/(1 + (2πλf)²).
+    var scatterLength: Float
+    var inhibitorSpread: Float
+    var own: Float
+    var cross: Float
 }
 
 struct EmulsionLayer: Codable, Hashable, Sendable {
@@ -164,6 +197,8 @@ struct FilmStock: Codable, Identifiable, Hashable, Sendable {
     var process: FilmProcess = .negative
     /// Short descriptor for the film dial, e.g. "Slide · Daylight".
     var family: String = ""
+    /// Set for stocks rebuilt from a data sheet.
+    var optics: MeasuredOptics?
 
     var isReversal: Bool { process == .reversal }
     var isMono: Bool { type == .blackAndWhite }
