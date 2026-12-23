@@ -236,21 +236,13 @@ struct CameraView: View {
                           color: Theme.text)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.black.opacity(0.55))
-                    .rotationEffect(.degrees(camera.uiRotation))
             }
             HStack(spacing: 6) {
                 ForEach(camera.lensStops, id: \.self) { stop in
                     let isActive = stop == active
                     Button { camera.selectLens(stop) } label: {
-                        Text(isActive ? focalText(z) + "mm" : focalText(stop))
-                            .font(Theme.mono(11, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(isActive ? Color.black : Theme.text)
-                            .rotationEffect(.degrees(camera.uiRotation))
-                            .frame(minWidth: 34, minHeight: 28)
-                            .padding(.horizontal, isActive ? 4 : 0)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(isActive ? Theme.text : Color.black.opacity(0.55)))
-                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isActive ? Color.clear : Theme.stroke, lineWidth: 0.5))
+                        FocalLabel(text: isActive ? focalText(z) + "mm" : focalText(stop),
+                                   active: isActive, rotation: camera.uiRotation)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(focalText(stop)) millimetres")
@@ -466,6 +458,30 @@ struct CameraView: View {
         } catch {
             show("Could not save frame")
         }
+    }
+}
+
+/// One focal length in the lens bar. Held sideways the text turns, so the box gets tall
+/// instead of wide and even "100mm" fits.
+struct FocalLabel: View {
+    var text: String
+    var active: Bool
+    var rotation: Double
+
+    var body: some View {
+        let sideways = abs(rotation) == 90
+        Text(text)
+            .font(Theme.mono(11, weight: .bold))
+            .monospacedDigit()
+            .fixedSize()
+            .foregroundStyle(active ? Color.black : Theme.text)
+            .padding(.horizontal, sideways ? 0 : 5)
+            .rotationEffect(.degrees(rotation))
+            .frame(width: sideways ? 34 : nil, height: sideways ? 48 : 28)
+            .frame(minWidth: 34)
+            .background(RoundedRectangle(cornerRadius: 3).fill(active ? Theme.text : Color.black.opacity(0.55)))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(active ? Color.clear : Theme.stroke, lineWidth: 0.5))
+            .contentShape(Rectangle())
     }
 }
 
