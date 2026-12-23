@@ -23,15 +23,16 @@ extension FilmStock {
     /// Grain geometry by speed: faster emulsions have bigger, fewer crystals and bigger
     /// dye clouds. `sheets` = independent crystal sheets per layer (crystal count through
     /// the layer): slow films pack more crystals, so their density fluctuates less.
+    /// Calibrated against data-sheet RMS granularity, not by eye.
     private struct Grain {
         var cell: Float, radius: Float, spread: Float, sheets: Float
         static func forISO(_ iso: Int) -> Grain {
             switch iso {
-            case ..<80: Grain(cell: 4.0, radius: 2.3, spread: 0.26, sheets: 20)
-            case ..<150: Grain(cell: 4.5, radius: 2.6, spread: 0.28, sheets: 16)
-            case ..<300: Grain(cell: 5.2, radius: 3.0, spread: 0.30, sheets: 13)
-            case ..<500: Grain(cell: 5.8, radius: 3.4, spread: 0.32, sheets: 10)
-            default: Grain(cell: 6.5, radius: 3.9, spread: 0.34, sheets: 8)
+            case ..<80: Grain(cell: 4.0, radius: 2.3, spread: 0.26, sheets: 50)
+            case ..<150: Grain(cell: 4.5, radius: 2.6, spread: 0.28, sheets: 42)
+            case ..<300: Grain(cell: 5.2, radius: 3.0, spread: 0.30, sheets: 36)
+            case ..<500: Grain(cell: 5.8, radius: 3.4, spread: 0.32, sheets: 30)
+            default: Grain(cell: 6.5, radius: 3.9, spread: 0.34, sheets: 24)
             }
         }
     }
@@ -217,7 +218,7 @@ extension FilmStock {
             layers: [EmulsionLayer(channel: .red, depthMicrometers: 7, thicknessMicrometers: 9,
                                    cellMicrometers: 4.6, crystalsPerCell: 3, cloudRadiusMicrometers: 2.9,
                                    radiusSpread: 0.30, sizeSensitivity: 0.5, curve: curve,
-                                   dyeDisplayRGB: [0.92, 0.92, 0.95], grainSheets: 16)],
+                                   dyeDisplayRGB: [0.92, 0.92, 0.95], grainSheets: 77)],
             halation: HalationParameters(threshold: 2.6, remjetFactor: 0.85, backReflection: 0.45,
                                          radiiMicrometers: [60, 150, 360], radiusWeights: [0.5, 0.35, 0.15],
                                          layerWeights: Matrix3x3([0.6, 0.3, 0.1], [0, 0, 0], [0, 0, 0])),

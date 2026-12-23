@@ -174,10 +174,14 @@ inline float layerDensity(float2 p, constant LayerGPU &L, float pixelSigma, floa
     int x1 = int(floor((p.x + reach) / L.cell));
     int y0 = int(floor((p.y - reach) / L.cell));
     int y1 = int(floor((p.y + reach) / L.cell));
-    // Safety clamp: at most 16×16 cells.
-    x1 = min(x1, x0 + 15);
-    y1 = min(y1, y0 + 15);
+    // Safety clamp for absurdly coarse pixels only. It must stay far above what previews
+    // need (≈ 24 cells at 900 px): cutting crystals off darkens and tints the picture.
+    x1 = min(x1, x0 + 127);
+    y1 = min(y1, y0 + 127);
     float n = float(L.count);
+    // No crystal reaches further than this (sizes are clamped at +2.5 σ).
+    float rMax = L.radiusMean * exp(2.5 * L.spread);
+    float cut2 = 9.0 * (rMax * rMax + ps2);
     float d = 0.0;
     for (int cy = y0; cy <= y1; cy++) {
         for (int cx = x0; cx <= x1; cx++) {
@@ -185,20 +189,24 @@ inline float layerDensity(float2 p, constant LayerGPU &L, float pixelSigma, floa
             for (uint k = 0; k < L.count; k++) {
                 uint h = pcg(base + k * 0x68E31DA4u);
                 float u1 = unitf(h); h = pcg(h);
-                float u2 = unitf(h); h = pcg(h);
-                float u3 = unitf(h); h = pcg(h);
-                float u4 = unitf(h); h = pcg(h);
-                float u5 = unitf(h); h = pcg(h);
-                float u6 = unitf(h);
+                float u2 = unitf(h);
                 float fx = (float(k) + u1) / n;
                 float2 pos = float2((float(cx) + fx) * L.cell, (float(cy) + u2) * L.cell);
                 float2 dp = p - pos;
+                float dist2 = dot(dp, dp);
+                // Position first: most candidates are out of reach and need no further work.
+                if (dist2 > cut2) continue;
+                h = pcg(h);
+                float u3 = unitf(h); h = pcg(h);
+                float u4 = unitf(h);
                 float g1 = clamp(gaussf(u3, u4), -2.5, 2.5);
                 float sizeFactor = exp(L.spread * g1);
                 float r = L.radiusMean * sizeFactor;
                 float s2 = r * r + ps2;
-                float dist2 = dot(dp, dp);
                 if (dist2 > 9.0 * s2) continue;
+                h = pcg(h);
+                float u5 = unitf(h); h = pcg(h);
+                float u6 = unitf(h);
                 float threshold = L.mu + L.sigma * gaussf(u5, u6) - L.sizeShift * log10(sizeFactor) * 2.0;
                 float2 tp = pos / umPerPixel;
                 float e = exposure.sample(s, tp)[L.channel];

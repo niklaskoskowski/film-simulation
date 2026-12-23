@@ -91,7 +91,9 @@ struct EmulsionLayer: Codable, Hashable, Sendable {
     /// A real layer is many crystals thick. The simulation renders one sheet of
     /// crystals; `grainSheets` independent sheets average together, so the
     /// density fluctuation shrinks by 1/√grainSheets while the mean is unchanged.
-    var grainSheets: Float = 12
+    /// Calibrated so the visual RMS granularity matches published film data (see
+    /// PhysicsCalibrationTests).
+    var grainSheets: Float = 26
 }
 
 struct HalationParameters: Codable, Hashable, Sendable {
@@ -332,7 +334,7 @@ extension FilmStock {
                 EmulsionLayer(channel: .red, depthMicrometers: 7, thicknessMicrometers: 10,
                               cellMicrometers: 6.0, crystalsPerCell: 3, cloudRadiusMicrometers: 4.2,
                               radiusSpread: 0.42, sizeSensitivity: 0.55, curve: curve,
-                              dyeDisplayRGB: [0.92, 0.92, 0.95]),
+                              dyeDisplayRGB: [0.92, 0.92, 0.95], grainSheets: 38),
             ],
             halation: HalationParameters(
                 threshold: 2.6,

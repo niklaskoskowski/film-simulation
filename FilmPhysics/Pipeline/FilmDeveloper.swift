@@ -200,7 +200,8 @@ final class FilmDeveloper: @unchecked Sendable {
         // Each pixel integrates the film through the scanner optics: pixel box (≈ gaussian σ 0.42 px)
         // convolved with the scanner lens PSF (σ ≈ 5 µm). This is optics, not added blur/grain.
         let pixelSigma = sqrt(pow(umPerPx * 0.42, 2) + pow(Self.scannerSigmaMicrometers, 2))
-        let tile = Self.tileSize
+        // Coarse pixels gather many more crystals each: smaller tiles keep GPU jobs short.
+        let tile = umPerPx > 12 ? Self.tileSize / 2 : Self.tileSize
         let tilesX = (width + tile - 1) / tile, tilesY = (height + tile - 1) / tile
         let total = tilesX * tilesY
         var done = 0
