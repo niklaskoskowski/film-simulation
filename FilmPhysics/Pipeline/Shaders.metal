@@ -92,6 +92,8 @@ inline float gaussf(float u1, float u2) {
     return sqrt(-2.0 * log(max(u1, 1e-7))) * cos(2.0 * M_PI_F * u2);
 }
 
+inline float3 normcdf3(float3 x) { return float3(normcdf(x.x), normcdf(x.y), normcdf(x.z)); }
+
 // ---------------------------------------------------------------------------
 // Stage 1: spectral approximation -> layer exposure (relative to mid grey)
 // ---------------------------------------------------------------------------
@@ -159,6 +161,77 @@ kernel void addHalationKernel(texture2d<float, access::read> exposure [[texture(
     float3 e = exposure.read(gid).rgb + halation.sample(s, uv).rgb;
     if (mono != 0) e = float3(e.x);
     dst.write(float4(e, 1.0), gid);
+}
+
+// ---------------------------------------------------------------------------
+// Stage 2: light scatter in the emulsion (separable gaussian, per layer)
+// ---------------------------------------------------------------------------
+
+struct ScatterUniforms {
+    float3 sigmaPx;        // R, G, B record; deeper layers scatter more
+    int2 step;             // (1,0) or (0,1)
+    int radius;
+};
+
+kernel void scatterKernel(texture2d<float, access::read> src [[texture(0)]],
+                          texture2d<float, access::write> dst [[texture(1)]],
+                          constant ScatterUniforms &u [[buffer(0)]],
+                          uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= dst.get_width() || gid.y >= dst.get_height()) return;
+    int2 hi = int2(src.get_width(), src.get_height()) - 1;
+    float3 k = -0.5 / max(u.sigmaPx * u.sigmaPx, 1e-6);
+    float3 acc = 0.0, sum = 0.0;
+    for (int i = -u.radius; i <= u.radius; i++) {
+        float3 w = exp(k * float(i * i));
+        acc += w * src.read(uint2(clamp(int2(gid) + u.step * i, int2(0), hi))).rgb;
+        sum += w;
+    }
+    dst.write(float4(acc / sum, 1.0), gid);
+}
+
+// ---------------------------------------------------------------------------
+// Stage 2b: development inhibitors (adjacency + interlayer effects)
+// Developing areas release an inhibitor that diffuses a few µm and slows
+// development around them, in their own layer and in the others.
+// ---------------------------------------------------------------------------
+
+struct InhibitUniforms {
+    float mu;              // shared activity curve, so a neutral grey stays exactly neutral
+    float sigma;
+    float own;             // strength within the layer
+    float cross;           // strength from each other layer
+};
+
+// Development activity in log-exposure units (slope 1 at the curve's middle).
+inline float3 activity(float3 e, constant InhibitUniforms &u) {
+    return u.sigma * 2.5066283 * normcdf3((log10(max(e, 1e-6)) - u.mu) / u.sigma);
+}
+
+kernel void activityKernel(texture2d<float, access::sample> exposure [[texture(0)]],
+                           texture2d<float, access::write> dst [[texture(1)]],
+                           constant InhibitUniforms &u [[buffer(0)]],
+                           uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= dst.get_width() || gid.y >= dst.get_height()) return;
+    constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 uv = (float2(gid) + 0.5) / float2(dst.get_width(), dst.get_height());
+    dst.write(float4(activity(exposure.sample(s, uv).rgb, u), 1.0), gid);
+}
+
+kernel void inhibitKernel(texture2d<float, access::read> exposure [[texture(0)]],
+                          texture2d<float, access::sample> inhibitor [[texture(1)]],
+                          texture2d<float, access::write> dst [[texture(2)]],
+                          constant InhibitUniforms &u [[buffer(0)]],
+                          uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= dst.get_width() || gid.y >= dst.get_height()) return;
+    constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 uv = (float2(gid) + 0.5) / float2(dst.get_width(), dst.get_height());
+    float3 e = exposure.read(gid).rgb;
+    float3 a = activity(e, u);
+    float3 b = inhibitor.sample(s, uv).rgb;
+    float3 others = (b.x + b.y + b.z) - b;
+    float3 shift = u.own * (a - b) + u.cross * (2.0 * a - others);
+    shift = 0.25 * tanh(shift / 0.25);   // the inhibitor runs out: no hard halos
+    dst.write(float4(e * pow(10.0, shift), 1.0), gid);
 }
 
 // ---------------------------------------------------------------------------
@@ -244,8 +317,6 @@ kernel void developKernel(texture2d<float, access::sample> exposure [[texture(0)
 // ---------------------------------------------------------------------------
 // Stage 5 + 6: negative (orange mask) and scan (invert, remove mask, tone)
 // ---------------------------------------------------------------------------
-
-inline float3 normcdf3(float3 x) { return float3(normcdf(x.x), normcdf(x.y), normcdf(x.z)); }
 
 inline float shoulder(float t) { return t < 0.85 ? max(t, 0.0) : 0.85 + 0.15 * (1.0 - exp(-(t - 0.85) / 0.15)); }
 

@@ -107,6 +107,32 @@ struct ScanUniforms {
 /// Colour print paper (RA-4 / B&W fibre-like): the positive is the paper's own
 /// sigmoid response to light through the negative. This gives the soft highlight
 /// roll-off into paper white and the deep but smooth blacks of a real print.
+struct ScatterUniforms {
+    var sigmaPx: SIMD3<Float>
+    var step: SIMD2<Int32>
+    var radius: Int32
+}
+
+struct InhibitUniforms {
+    var mu: Float
+    var sigma: Float
+    var own: Float
+    var cross: Float
+}
+
+/// Light scatter in the emulsion and development inhibitors (adjacency effects).
+enum EmulsionOptics {
+    /// Scatter grows with the depth the light has travelled. Kept below what real colour film
+    /// shows (red record σ ≈ 4 µm) on purpose: the picture should stay crisp.
+    static func scatterSigma(depth: Float) -> Float { 0.8 + 0.1 * depth }
+    /// How far the inhibitor diffuses in the wet emulsion (gaussian σ, µm).
+    static let inhibitorSpread: Float = 15
+    static let own: Float = 0.20
+    static let cross: Float = 0.05
+    /// Black-and-white film has a single record: only its own adjacency effect.
+    static let ownMono: Float = 0.26
+}
+
 enum Paper {
     static let dMin: Float = 0.08
     static let range: Float = 2.2

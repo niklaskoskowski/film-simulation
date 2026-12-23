@@ -101,6 +101,9 @@ final class FilmDeveloper: @unchecked Sendable {
     private let combinePSO: MTLComputePipelineState
     private let addHalationPSO: MTLComputePipelineState
     private let developPSO: MTLComputePipelineState
+    private let scatterPSO: MTLComputePipelineState
+    private let activityPSO: MTLComputePipelineState
+    private let inhibitPSO: MTLComputePipelineState
     private let scanPSO: MTLComputePipelineState
     private let linearSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
     private let p3Space = CGColorSpace(name: CGColorSpace.displayP3)!
@@ -130,6 +133,9 @@ final class FilmDeveloper: @unchecked Sendable {
         combinePSO = try pso("halationCombineKernel")
         addHalationPSO = try pso("addHalationKernel")
         developPSO = try pso("developKernel")
+        scatterPSO = try pso("scatterKernel")
+        activityPSO = try pso("activityKernel")
+        inhibitPSO = try pso("inhibitKernel")
         scanPSO = try pso("scanKernel")
     }
 
@@ -192,9 +198,15 @@ final class FilmDeveloper: @unchecked Sendable {
                                 umPerPx: umPerPx, mono: mono)
         tickThermal()
 
-        // Stage 3 — stochastic development, tile by tile.
-        let densityTex = exposureTex // reuse
+        // Stage 2 — scatter in the emulsion and development inhibitors.
         let layers = stock.layerModels(params)
+        let latentTex = exposureTex // reuse: what the crystals finally see
+        try await applyEmulsionOptics(exposure: etotTex, into: latentTex, layers: layers, params: params,
+                                      umPerPx: umPerPx, mono: mono)
+        tickThermal()
+
+        // Stage 3 — stochastic development, tile by tile.
+        let densityTex = etotTex // reuse
         var gpuLayers: [LayerGPU] = layers.map(LayerGPU.init)
         while gpuLayers.count < 3 { gpuLayers.append(.empty) }
         // Each pixel integrates the film through the scanner optics: pixel box (≈ gaussian σ 0.42 px)
@@ -217,7 +229,7 @@ final class FilmDeveloper: @unchecked Sendable {
                 let tw = min(tile, width - tx * tile), th = min(tile, height - ty * tile)
                 try await runCompute { enc in
                     enc.setComputePipelineState(self.developPSO)
-                    enc.setTexture(etotTex, index: 0)
+                    enc.setTexture(latentTex, index: 0)
                     enc.setTexture(densityTex, index: 1)
                     enc.setBytes(&du, length: MemoryLayout<DevelopUniforms>.stride, index: 0)
                     self.dispatch(enc, self.developPSO, tw, th)
@@ -231,13 +243,13 @@ final class FilmDeveloper: @unchecked Sendable {
 
         // Grain data for the microscope: total exposure at reduced resolution.
         if let grainURL = req.outputGrainData {
-            try await writeGrainData(etotTex, to: grainURL, umPerPx: umPerPx)
+            try await writeGrainData(latentTex, to: grainURL, umPerPx: umPerPx)
         }
 
         // Stage 5 + 6 — negative and scan.
         control.onProgress(0.93, "Scanning negative")
         try await checkpoint()
-        let positiveTex = etotTex // reuse
+        let positiveTex = latentTex // reuse
         let negativeTex = try makeTexture(width, height)
         var su = ScanModel.uniforms(stock: stock, parameters: params)
         // Colour channels as the lab scanner/paper resolves them: density smoothed over
@@ -386,6 +398,49 @@ final class FilmDeveloper: @unchecked Sendable {
             dispatch(enc, addHalationPSO, dst.width, dst.height)
             enc.endEncoding()
         }
+        try await commit(cb)
+    }
+
+    // MARK: - Emulsion optics
+
+    /// Scatter (exposure is overwritten as scratch) and inhibitors → `dst`.
+    private func applyEmulsionOptics(exposure: MTLTexture, into dst: MTLTexture, layers: [LayerModel],
+                                     params: DevelopmentParameters, umPerPx: Float, mono: Bool) async throws {
+        var sigma = SIMD3<Float>(repeating: 0)
+        for l in layers { sigma[l.channel] = EmulsionOptics.scatterSigma(depth: l.depth) / umPerPx }
+        if mono { sigma = SIMD3(repeating: sigma.max()) }
+        guard let cb = queue.makeCommandBuffer() else { throw DevelopError.gpu("no command buffer") }
+        func encode(_ pso: MTLComputePipelineState, _ textures: [MTLTexture], _ w: Int, _ h: Int,
+                    _ bind: (MTLComputeCommandEncoder) -> Void) {
+            guard let enc = cb.makeComputeCommandEncoder() else { return }
+            enc.setComputePipelineState(pso)
+            for (i, t) in textures.enumerated() { enc.setTexture(t, index: i) }
+            bind(enc)
+            dispatch(enc, pso, w, h)
+            enc.endEncoding()
+        }
+        let w = exposure.width, h = exposure.height
+        for (src, out, step) in [(exposure, dst, SIMD2<Int32>(1, 0)), (dst, exposure, SIMD2<Int32>(0, 1))] {
+            var su = ScatterUniforms(sigmaPx: sigma, step: step, radius: Int32(max(1, (3 * sigma.max()).rounded(.up))))
+            encode(scatterPSO, [src, out], w, h) { $0.setBytes(&su, length: MemoryLayout<ScatterUniforms>.stride, index: 0) }
+        }
+
+        // One activity curve for all records: a neutral grey releases the same inhibitor in
+        // every layer and stays neutral.
+        let n = Float(max(1, layers.count)), amount = max(0, params.edgeEffect)
+        var iu = InhibitUniforms(mu: layers.map(\.meanThresholdMu).reduce(0, +) / n,
+                                 sigma: layers.map(\.meanThresholdSigma).reduce(0, +) / n,
+                                 own: amount * (mono ? EmulsionOptics.ownMono : EmulsionOptics.own),
+                                 cross: mono ? 0 : amount * EmulsionOptics.cross)
+        // The inhibitor is smooth: half resolution is enough while its spread covers several pixels.
+        let f = umPerPx < 6 ? 2 : 1
+        let act = try makeTexture(max(1, w / f), max(1, h / f)), spread = try makeTexture(act.width, act.height)
+        let len = MemoryLayout<InhibitUniforms>.stride
+        encode(activityPSO, [exposure, act], act.width, act.height) { $0.setBytes(&iu, length: len, index: 0) }
+        let blur = MPSImageGaussianBlur(device: device, sigma: EmulsionOptics.inhibitorSpread / (umPerPx * Float(f)))
+        blur.edgeMode = .clamp
+        blur.encode(commandBuffer: cb, sourceTexture: act, destinationTexture: spread)
+        encode(inhibitPSO, [exposure, spread, dst], w, h) { $0.setBytes(&iu, length: len, index: 0) }
         try await commit(cb)
     }
 

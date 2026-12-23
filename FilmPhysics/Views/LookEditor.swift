@@ -208,6 +208,10 @@ struct LookEditor: View {
                               format: { String(format: "%.2f×", $0) })
                 Text("Speed: a faster emulsion of the same film, coarser grain. Amount: how visible the grain is. Size: bigger crystals, coarser grain. Softness: smeared vs. crisp dye clouds. Spread: even vs. clumpy.")
                     .font(.system(size: 12)).foregroundStyle(Theme.label)
+                SettingSlider(title: "Edge effect", value: $params.edgeEffect, range: 0...2, step: 0.05, origin: 1,
+                              format: { $0 == 0 ? "Off" : String(format: "%.2f×", $0) })
+                Text("Developed areas slow down their surroundings: crisper edges and cleaner colour, as in real film.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.label)
                 SettingSlider(title: "Halation", value: $params.halationScale, range: 0...2.5, step: 0.05, origin: 1,
                               format: { String(format: "%.2f×", $0) })
             }
@@ -248,6 +252,7 @@ struct LookEditor: View {
                 params.cloudSoftness = keep.cloudSoftness
                 params.sizeSpread = keep.sizeSpread
                 params.filmISO = keep.filmISO
+                params.edgeEffect = keep.edgeEffect
                 params.halationScale = keep.halationScale
                 params.silverRetention = s.isMono || s.isReversal ? 0 : keep.silverRetention
                 params.lightAdaptation = keep.lightAdaptation

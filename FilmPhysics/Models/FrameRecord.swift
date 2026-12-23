@@ -88,6 +88,8 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
     /// Film speed of the emulsion (nil = the stock's own ISO). Another speed of the same
     /// film: faster emulsions have bigger crystals and dye clouds and fewer of them.
     var filmISO: Float?
+    /// Strength of the development inhibitors: crisper edges, cleaner colour. 1 = natural.
+    var edgeEffect: Float = 1
     /// Deterministic seed for the crystal field.
     var seed: UInt32
     /// Push (+) / pull (−) processing in stops. The film is rated at ISO·2^push
@@ -119,6 +121,7 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
         grainAmount = try c.decodeIfPresent(Float.self, forKey: .grainAmount) ?? 1
         cloudSoftness = try c.decodeIfPresent(Float.self, forKey: .cloudSoftness) ?? 1
         sizeSpread = try c.decodeIfPresent(Float.self, forKey: .sizeSpread) ?? 1
+        edgeEffect = try c.decodeIfPresent(Float.self, forKey: .edgeEffect) ?? 1
         filmISO = try c.decodeIfPresent(Float.self, forKey: .filmISO)
         seed = try c.decodeIfPresent(UInt32.self, forKey: .seed) ?? 1
         pushStops = try c.decodeIfPresent(Float.self, forKey: .pushStops) ?? 0

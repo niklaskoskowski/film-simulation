@@ -15,6 +15,9 @@ import simd
 /// - Each developed crystal becomes one gaussian dye cloud; optical densities add
 ///   (Beer–Lambert). Pixel integration is approximated by convolving every cloud
 ///   with a gaussian pixel footprint.
+/// - Light scatter in the emulsion is one gaussian per layer, wider with depth and weaker
+///   than in real film. Development inhibitors shift the local log exposure by the difference
+///   between a crystal's own activity and the diffused activity around it (all layers).
 /// - Halation is a sum of three gaussians applied to the over-threshold exposure,
 ///   added back *before* development so it creates real density and grain.
 enum FilmMath {
