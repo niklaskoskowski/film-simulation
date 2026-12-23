@@ -3,254 +3,161 @@
     "refractivity",
     "specular-location"
   ],
-  "fill-specializations" : [
+  "fill" : {
+    "linear-gradient" : [
+      "extended-gray:1.00000,1.00000",
+      "extended-gray:1.00000,1.00000"
+    ]
+  },
+  "groups" : [
     {
-      "value" : {
-        "solid" : "display-p3:0.90527,0.90527,0.90527,1.00000"
+      "blur-material" : 0.76,
+      "layers" : [
+        {
+          "glass" : false,
+          "image-name" : "mix-white.png",
+          "name" : "Mischung Weiß"
+        },
+        {
+          "fill-specializations" : [
+            {
+              "appearance" : "dark",
+              "value" : "automatic"
+            }
+          ],
+          "glass" : false,
+          "image-name" : "mix-green.png",
+          "name" : "Mischung Grün"
+        },
+        {
+          "glass" : false,
+          "image-name" : "mix-violet.png",
+          "name" : "Mischung Violett"
+        },
+        {
+          "glass" : false,
+          "image-name" : "mix-orange.png",
+          "name" : "Mischung Orange"
+        }
+      ],
+      "lighting" : "combined",
+      "name" : "Mischfarben",
+      "refractivity" : {
+        "depth" : 0,
+        "enabled" : true,
+        "strength" : 0.19734375
+      },
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 1.51
+      },
+      "specular" : "inside",
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
       }
     },
     {
-      "appearance" : "dark",
-      "value" : "automatic"
-    }
-  ],
-  "groups" : [
-    {
-      "blend-mode-specializations" : [
-        {
-          "value" : "overlay"
-        },
-        {
-          "appearance" : "dark",
-          "value" : "normal"
-        }
-      ],
       "blur-material" : 0.5,
       "layers" : [
         {
-          "blend-mode-specializations" : [
-            {
-              "appearance" : "dark",
-              "value" : "normal"
-            }
-          ],
-          "fill-specializations" : [
-            {
-              "value" : {
-                "solid" : "display-p3:0.00000,0.00000,0.00000,1.00000"
+          "fill" : {
+            "linear-gradient" : [
+              "srgb:0.41961,0.83922,1.00000,1.00000",
+              "srgb:0.03922,0.51765,0.94118,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.5,
+                "y" : 0.5
+              },
+              "stop" : {
+                "x" : 0.7410973837209303,
+                "y" : 1.3289509911894273
               }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "extended-gray:1.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "tinted",
-              "value" : "automatic"
             }
-          ],
+          },
           "glass" : true,
-          "hidden" : false,
-          "image-name" : "2-lamelle-1.svg",
-          "name" : "2 Lamelle 1"
-        },
-        {
-          "fill-specializations" : [
-            {
-              "value" : {
-                "solid" : "display-p3:0.00000,0.00000,0.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "extended-gray:1.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "tinted",
-              "value" : "automatic"
-            }
-          ],
-          "glass" : true,
-          "hidden" : false,
-          "image-name" : "2-lamelle-2.svg",
-          "name" : "2 Lamelle 2"
-        },
-        {
-          "fill-specializations" : [
-            {
-              "value" : {
-                "solid" : "display-p3:0.00000,0.00000,0.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "extended-gray:1.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "tinted",
-              "value" : "automatic"
-            }
-          ],
-          "glass" : true,
-          "hidden" : false,
-          "image-name" : "2-lamelle-3.svg",
-          "name" : "2 Lamelle 3"
-        },
-        {
-          "fill-specializations" : [
-            {
-              "value" : {
-                "solid" : "display-p3:0.00000,0.00000,0.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "extended-gray:1.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "tinted",
-              "value" : "automatic"
-            }
-          ],
-          "glass" : true,
-          "hidden" : false,
-          "image-name" : "2-lamelle-4.svg",
-          "name" : "2 Lamelle 4"
-        },
-        {
-          "fill-specializations" : [
-            {
-              "value" : {
-                "solid" : "display-p3:0.00000,0.00000,0.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "extended-gray:1.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "tinted",
-              "value" : "automatic"
-            }
-          ],
-          "glass" : true,
-          "hidden" : false,
-          "image-name" : "2-lamelle-5.svg",
-          "name" : "2 Lamelle 5"
-        },
-        {
-          "fill-specializations" : [
-            {
-              "value" : {
-                "solid" : "display-p3:0.00000,0.00000,0.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "extended-gray:1.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "tinted",
-              "value" : "automatic"
-            }
-          ],
-          "glass" : true,
-          "hidden" : false,
-          "image-name" : "2-lamelle-6.svg",
-          "name" : "2 Lamelle 6"
+          "image-name" : "crystal-cyan.svg",
+          "name" : "crystal-cyan"
         }
       ],
       "lighting" : "individual",
-      "name" : "2 Lamellen",
-      "opacity-specializations" : [
-        {
-          "value" : 1
-        },
-        {
-          "appearance" : "dark",
-          "value" : 0.4
-        }
-      ],
-      "refractivity" : {
-        "depth" : 0.221640625,
-        "enabled" : true,
-        "strength" : -0.1176953125
-      },
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "specular" : "outside",
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.65
-      }
-    },
-    {
-      "blur-material" : 1,
-      "layers" : [
-        {
-          "blend-mode-specializations" : [
-            {
-              "appearance" : "tinted",
-              "value" : "darken"
-            }
-          ],
-          "fill-specializations" : [
-            {
-              "value" : {
-                "solid" : "display-p3:0.92636,0.00000,0.06718,1.00000"
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "display-p3:1.00000,0.13622,0.00083,1.00000"
-              }
-            }
-          ],
-          "glass" : true,
-          "image-name" : "3-kristall.svg",
-          "name" : "3 Kristall",
-          "opacity-specializations" : [
-            {
-              "appearance" : "tinted",
-              "value" : 1
-            }
-          ],
-          "position" : {
-            "scale" : 1.8,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "lighting" : "individual",
-      "name" : "1 Kristall hinten",
+      "name" : "Cyan",
       "refractivity" : {
         "depth" : 1,
         "enabled" : true,
-        "strength" : -0.5979296875
+        "strength" : 1
       },
       "shadow" : {
         "kind" : "layer-color",
         "opacity" : 2
       },
-      "specular" : "inside",
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "blur-material" : 0.5,
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "srgb:1.00000,0.49020,0.71373,1.00000",
+              "display-p3:0.86412,0.00071,0.64827,1.00000"
+            ]
+          },
+          "glass" : true,
+          "image-name" : "crystal-magenta.svg",
+          "name" : "crystal-magenta"
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Magenta",
+      "refractivity" : {
+        "depth" : 1,
+        "enabled" : true,
+        "strength" : 1
+      },
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 2
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "blur-material" : 0.5,
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.97985,0.94586,0.62028,1.00000",
+              "display-p3:1.00000,0.96438,0.00000,1.00000"
+            ]
+          },
+          "glass" : true,
+          "image-name" : "crystal-yellow.svg",
+          "name" : "crystal-yellow"
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Gelb",
+      "refractivity" : {
+        "depth" : 0,
+        "enabled" : true,
+        "strength" : -1
+      },
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 2
+      },
+      "specular" : true,
       "translucency" : {
         "enabled" : true,
         "value" : 0.5
