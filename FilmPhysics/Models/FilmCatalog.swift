@@ -7,15 +7,21 @@ import simd
 /// Names are our own; the families mirror classic analog film types.
 extension FilmStock {
     static let all: [FilmStock] = [
-        .avenue400, .universal100,
-        .meridian100R, .vivant50R, .aster100R, .archive64R,
-        .pacific200N, .studio160N, .street400N, .summer200N, .cine250D,
-        .ember640T, .inverse640T,
+        .universal100, .fjColorC200, .csCine800,
+        .street400N, .summer200N,
         .silverline100, .nocturneBW,
     ]
 
+    /// No longer offered. Kept so frames and recipes made with them still open, keep their
+    /// look and can be developed again.
+    static let retired: [FilmStock] = [
+        .avenue400, .meridian100R, .vivant50R, .aster100R, .archive64R,
+        .studio160N, .cine250D, .ember640T, .inverse640T,
+    ]
+    var isRetired: Bool { Self.retired.contains { $0.id == id } }
+
     static func stock(id: String) -> FilmStock {
-        all.first { $0.id == id } ?? .avenue400
+        all.first { $0.id == id } ?? retired.first { $0.id == id } ?? .universal100
     }
 
     // MARK: Builders
@@ -44,7 +50,7 @@ extension FilmStock {
         matrix: Matrix3x3,
         curves: [CharacteristicCurve],   // R, G, B
         antiHalation: Float, backReflection: Float = 0.5, halationThreshold: Float = 2.2,
-        mask: SIMD3<Float>, window: SIMD2<Float>, sheets: Float? = nil, scan: ScanParameters
+        mask: SIMD3<Float>, window: SIMD2<Float>, sheets: SIMD3<Float>? = nil, scan: ScanParameters
     ) -> FilmStock {
         let g = Grain.forISO(iso)
         let layerSpec: [(LayerChannel, Float, Float, Float, SIMD3<Float>)] = [
@@ -57,7 +63,7 @@ extension FilmStock {
                           cellMicrometers: g.cell * k, crystalsPerCell: 3,
                           cloudRadiusMicrometers: g.radius * k, radiusSpread: g.spread + 0.02 * (k - 1) * 10,
                           sizeSensitivity: 0.45, curve: curves[ch.rawValue], dyeDisplayRGB: dye,
-                          grainSheets: sheets ?? g.sheets)
+                          grainSheets: sheets?[ch.rawValue] ?? g.sheets)
         }
         var s = FilmStock(
             id: id, name: name, iso: iso, type: .color, summary: summary,
@@ -123,6 +129,14 @@ extension FilmStock {
 
     // MARK: Rebuilt from a data sheet
 
+    /// A measured record as slow + fast crystals: density, centre and width of each.
+    private static func record(_ slow: Float, _ mu: Float, _ sigma: Float,
+                               _ fast: Float, _ fastMu: Float, _ fastSigma: Float) -> CharacteristicCurve {
+        let range = slow + fast
+        return CharacteristicCurve(dMin: 0.10, dMax: 0.10 + range, speedLogE: mu, gamma: range * 0.398_942_3 / sigma,
+                                   fast: FastCrystals(share: fast / range, speedLogE: fastMu, sigma: fastSigma))
+    }
+
     /// Japanese ISO 200 consumer negative, rebuilt from the maker's published measurements:
     /// - characteristic curves traced from the plot (log H −1.3 = mid-grey at ISO 200), each
     ///   record as fast + slow crystals, RMS error below 0.01 density,
@@ -131,14 +145,9 @@ extension FilmStock {
     /// - MTF curve and RMS granularity 4,
     /// - base density / mask from the D-min values.
     /// Not on the sheet, so estimated: halation strength and how the print is made.
-    static let pacific200N: FilmStock = {
-        func record(_ slow: Float, _ mu: Float, _ sigma: Float, _ fast: Float, _ fastMu: Float, _ fastSigma: Float) -> CharacteristicCurve {
-            let range = slow + fast
-            return CharacteristicCurve(dMin: 0.10, dMax: 0.10 + range, speedLogE: mu, gamma: range * 0.398_942_3 / sigma,
-                                       fast: FastCrystals(share: fast / range, speedLogE: fastMu, sigma: fastSigma))
-        }
+    static let fjColorC200: FilmStock = {
         var s = colour(
-            id: "pacific200n", name: "Pacific 200N", iso: 200, family: "Negative · Data sheet",
+            id: "pacific200n", name: "FJ-Color C200", iso: 200, family: "Negative · Daylight",
             summary: "ISO 200 consumer negative rebuilt from published measurements: its real density curves, colour sensitivity, sharpness and very fine grain. Natural skin, clean greens, wide latitude.",
             process: .negative, kelvin: 5500,
             matrix: Matrix3x3([0.757, 0.180, 0.063], [0.048, 0.896, 0.056], [0.026, 0.090, 0.884]),
@@ -146,9 +155,38 @@ extension FilmStock {
                      record(1.977, 0.981, 1.131, 0.517, -0.779, 0.505),
                      record(1.901, 1.173, 1.116, 0.750, -0.665, 0.600)],
             antiHalation: 0.88, mask: [0.957, 0.486, 0.239], window: [-2.0, 1.6],
-            sheets: 297,
+            sheets: [297, 297, 297],
             scan: ScanParameters(contrast: 1.08, blackPoint: 0.025, whitePoint: 0.84, saturation: 1.25, whiteBalanceKelvin: 5500))
-        s.optics = MeasuredOptics(scatterLength: 3.24, inhibitorSpread: 80, own: 0.17, cross: 0.03)
+        s.optics = MeasuredOptics(scatterLength: [3.24, 3.24, 3.24], inhibitorSpread: 80, own: 0.17, cross: 0.03)
+        return s
+    }()
+
+    /// How much steeper the cinema film gets in C-41 instead of its own ECN-2 process.
+    static let crossProcessContrast: Float = 1.15
+
+    /// Tungsten cinema negative without its black anti-halation backing, processed as C-41
+    /// and rated 800. Rebuilt from Kodak's data sheet H-1-5219t for the film it is made of:
+    /// - characteristic curves incl. shoulder (vector data, max error 0.006 density); mid-grey
+    ///   sits at log H −1.7, i.e. EI 800 instead of 500,
+    /// - colour matrix from the spectral sensitivity curves, fitted from 3200 to 5500 K so
+    ///   daylight shifts blue-cyan as on the real film,
+    /// - MTF and RMS granularity of each record (blue is the coarsest and softest).
+    /// Not measured, so estimated: C-41 contrast (+15 %), halation strength, the print.
+    static let csCine800: FilmStock = {
+        let k = crossProcessContrast
+        var s = colour(
+            id: "cscine800", name: "CS-Cine 800", iso: 800, family: "Negative · Tungsten cine",
+            summary: "Tungsten cinema negative without its backing layer: lights glow red-orange, daylight turns blue, long highlights. Rebuilt from the maker's published measurements. Made for the night.",
+            process: .negative, kelvin: 3200,
+            matrix: Matrix3x3([0.899, 0.079, 0.028], [0.074, 0.896, 0.029], [0.093, 0.133, 0.938]),
+            curves: [record(1.448, 1.005, 1.258 / k, 0.366, -0.707, 0.585 / k),
+                     record(1.722, 1.075, 1.287 / k, 0.449, -0.663, 0.583 / k),
+                     record(1.670, 1.002, 1.252 / k, 0.392, -0.686, 0.500 / k)],
+            antiHalation: 0, backReflection: 0.55, halationThreshold: 2.2,
+            mask: [0.834, 0.338, 0.186], window: [-2.0, 1.8],
+            sheets: [293, 250, 29],
+            scan: ScanParameters(contrast: 1.12, blackPoint: 0.025, whitePoint: 0.86, saturation: 1.25, whiteBalanceKelvin: 3200))
+        s.optics = MeasuredOptics(scatterLength: [3.03, 3.46, 5.30], inhibitorSpread: 28, own: 0.18, cross: 0.02)
         return s
     }()
 

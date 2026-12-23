@@ -52,14 +52,11 @@ final class AppSettings {
     }
 
     init() {
-        // One-time move to the new everyday default film (the slide film was the old default).
+        // A film that is no longer offered cannot stay the default.
         var stockID = d.string(forKey: "defaultStockID") ?? FilmStock.universal100.id
-        if !d.bool(forKey: "migratedDefaultToAvenue") {
-            d.set(true, forKey: "migratedDefaultToAvenue")
-            if stockID == FilmStock.meridian100R.id {
-                stockID = FilmStock.avenue400.id
-                d.set(stockID, forKey: "defaultStockID")
-            }
+        if FilmStock.stock(id: stockID).isRetired {
+            stockID = FilmStock.universal100.id
+            d.set(stockID, forKey: "defaultStockID")
         }
         defaultStockID = stockID
         activeRecipeID = d.string(forKey: "activeRecipeID").flatMap(UUID.init(uuidString:))

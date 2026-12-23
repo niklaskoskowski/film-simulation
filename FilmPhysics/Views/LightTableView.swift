@@ -71,7 +71,7 @@ struct LightTableView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 chip("All stocks", selected: stockFilter == nil) { stockFilter = nil }
-                ForEach(FilmStock.all) { s in
+                ForEach(FilmStock.all + FilmStock.retired.filter { r in store.frames.contains { $0.filmStockID == r.id } }) { s in
                     chip(s.name, selected: stockFilter == s.id) { stockFilter = s.id }
                 }
                 Rectangle().fill(Theme.stroke).frame(width: 0.5, height: 20)

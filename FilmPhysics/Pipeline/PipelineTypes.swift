@@ -120,7 +120,7 @@ struct ScanUniforms {
 struct ScatterUniforms {
     var sigmaPx: SIMD3<Float>
     /// > 0: exponential kernel decay^|i| instead of the gaussians.
-    var decay: Float = 0
+    var decay: SIMD3<Float> = .zero
     var step: SIMD2<Int32>
     var radius: Int32
 }

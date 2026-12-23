@@ -423,8 +423,8 @@ final class FilmDeveloper: @unchecked Sendable {
         for (src, out, step) in [(exposure, dst, SIMD2<Int32>(1, 0)), (dst, exposure, SIMD2<Int32>(0, 1))] {
             var su = ScatterUniforms(sigmaPx: sigma, step: step, radius: Int32(max(1, (3 * sigma.max()).rounded(.up))))
             if let optics {
-                su.decay = EmulsionOptics.scatterDecay(length: optics.scatterLength, umPerPx: umPerPx)
-                su.radius = Int32(max(1, min(24, (log(0.002) / log(max(su.decay, 1e-4))).rounded(.up))))
+                for c in 0..<3 { su.decay[c] = EmulsionOptics.scatterDecay(length: optics.scatterLength[c], umPerPx: umPerPx) }
+                su.radius = Int32(max(1, min(24, (log(0.002) / log(max(su.decay.max(), 1e-4))).rounded(.up))))
             }
             encode(scatterPSO, [src, out], w, h) { $0.setBytes(&su, length: MemoryLayout<ScatterUniforms>.stride, index: 0) }
         }

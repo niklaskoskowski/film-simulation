@@ -174,7 +174,7 @@ kernel void addHalationKernel(texture2d<float, access::read> exposure [[texture(
 
 struct ScatterUniforms {
     float3 sigmaPx;        // R, G, B record; deeper layers scatter more
-    float decay;           // > 0: measured exponential kernel instead
+    float3 decay;          // > 0: measured exponential kernel instead
     int2 step;             // (1,0) or (0,1)
     int radius;
 };
@@ -188,7 +188,7 @@ kernel void scatterKernel(texture2d<float, access::read> src [[texture(0)]],
     float3 k = -0.5 / max(u.sigmaPx * u.sigmaPx, 1e-6);
     float3 acc = 0.0, sum = 0.0;
     for (int i = -u.radius; i <= u.radius; i++) {
-        float3 w = u.decay > 0 ? float3(pow(u.decay, float(abs(i)))) : exp(k * float(i * i));
+        float3 w = u.decay.x > 0 ? pow(u.decay, float3(abs(i))) : exp(k * float(i * i));
         acc += w * src.read(uint2(clamp(int2(gid) + u.step * i, int2(0), hi))).rgb;
         sum += w;
     }

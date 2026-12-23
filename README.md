@@ -19,23 +19,15 @@ Everything runs on the device (Metal). No account, no cloud, no analytics, no tr
 
 ## Film stocks
 
-Fifteen films with our own names, modelled on classic analog film types. Each one is a set of physical parameters (crystal size by speed, threshold spread from the curve's gamma, spectral cross-talk, anti-halation backing, chemical process). No colour lookups.
+Seven films with our own names, modelled on classic analog film types; two are rebuilt from published data sheets. Each one is a set of physical parameters (crystal size by speed, threshold spread from the curve's gamma, spectral cross-talk, anti-halation backing, chemical process). No colour lookups.
 
 | Stock | Type | Idea |
 |---|---|---|
 | **Universal 100** | Negative · Universal | The default. Clean all-round look close to an edited RAW: bright print whites, open shadows, fine grain, faint glow. |
-| **Avenue 400** | Negative · Street | Balanced street negative, ISO 400 grain and a soft red-orange halation. |
-| **Meridian 100R** | Slide · Standard | Daylight reversal film: neutral, clean whites, short latitude. |
-| **Vivant 50R** | Slide · Vivid | Strong interlayer inhibition (negative cross-talk) pushes colours apart; the finest grain. |
-| **Aster 100R** | Slide · Soft | Lower gamma, gentle separation, warm skin. |
-| **Archive 64R** | Slide · Classic | Positive cross-talk mutes greens and skies, reds stay firm, hard shadows. |
-| **Pacific 200N** | Negative · Data sheet | Rebuilt from published measurements of an ISO 200 consumer negative: density curves (fast + slow crystals), spectral sensitivity, MTF and RMS granularity 4, each checked by a test. |
-| **Studio 160N** | Negative · Portrait | Low contrast, huge latitude, fine grain. |
+| **FJ-Color C200** | Negative · Daylight | Rebuilt from published measurements of an ISO 200 consumer negative: density curves (fast + slow crystals), spectral sensitivity, MTF and RMS granularity 4, each checked by a test. |
+| **CS-Cine 800** | Negative · Tungsten cine | Tungsten cinema negative without its backing layer, cross-processed and rated 800. Rebuilt from the maker's data sheet: curves with shoulder, colour, per-record MTF and grain. Red-orange halation. |
 | **Street 400N** | Negative · Everyday | Punchy, green-cyan shadows (fast green record), visible grain. |
 | **Summer 200N** | Negative · Warm | Fast red / slow blue record: golden highlights. |
-| **Cine 250D** | Negative · Cinema | Remjet backing (no halation), flat and wide, muted colour. |
-| **Ember 640T** | Negative · Tungsten cine | No anti-halation backing: warm highlights, red-orange halation, teal shadows. |
-| **Inverse 640T** | Negative · Experimental | Inverted wavelength physics: blue/cyan halation. |
 | **Silverline 100** | B&W · Fine | Fine-grain panchromatic, long smooth scale. |
 | **Nocturne BW** | B&W · Hard | Hard contrast, deep shadows, coarse silver grain. |
 

@@ -59,9 +59,6 @@ final class RecipeStore {
                 for i in recipes.indices where recipes[i].name != "City Night" {
                     recipes[i].parameters.lightAdaptation = DevelopmentParameters.defaultLightAdaptation
                 }
-                if !recipes.contains(where: { $0.name == "Everyday Street" }) {
-                    recipes.insert(Self.starters[1], at: 0)
-                }
                 save()
             }
             // The all-round profile arrives once as the first recipe (C1).
@@ -71,6 +68,15 @@ final class RecipeStore {
                 if !recipes.contains(where: { $0.parameters.filmStockID == FilmStock.universal100.id }) {
                     recipes.insert(Self.universal, at: 0)
                 }
+                save()
+            }
+            // The film list was cut down: our own recipes for films that are gone go with them.
+            // Recipes the user made keep working. The old file stays next to the new one.
+            let cleanupFlag = "recipesFilmCleanupV1"
+            if !UserDefaults.standard.bool(forKey: cleanupFlag) {
+                UserDefaults.standard.set(true, forKey: cleanupFlag)
+                try? data.write(to: base.appendingPathComponent("Recipes-before-cleanup.json"), options: .atomic)
+                recipes = Self.cleanedUp(recipes)
                 save()
             }
         } else {
@@ -109,6 +115,20 @@ final class RecipeStore {
         if let data = try? enc.encode(recipes) { try? data.write(to: url, options: .atomic) }
     }
 
+    /// Drops the built-in recipes of retired films; "City Night" moves to the new cinema film.
+    static func cleanedUp(_ list: [FilmRecipe]) -> [FilmRecipe] {
+        let builtIn: Set = ["Everyday Street", "Overexposed Portrait", "Vivid Landscape", "Archive", "Cinema Flat"]
+        var out = list.filter { !($0.stock.isRetired && builtIn.contains($0.name)) }
+        for i in out.indices where out[i].name == "City Night" && out[i].stock.isRetired {
+            if let new = starters.first(where: { $0.name == "City Night" }) { out[i].parameters = new.parameters }
+        }
+        for new in starters where [FilmStock.fjColorC200.id, FilmStock.csCine800.id].contains(new.stock.id)
+            && !out.contains(where: { $0.stock.id == new.stock.id }) {
+            out.insert(new, at: min(1, out.count))
+        }
+        return out
+    }
+
     /// All-round default look: clean, bright, fine grain (see `FilmStock.universal100`).
     static var universal: FilmRecipe {
         var p = DevelopmentParameters.defaults(for: .universal100, seed: 1)
@@ -125,15 +145,11 @@ final class RecipeStore {
         }
         return [
             Self.universal,
-            make("Everyday Street", .avenue400) { $0.halationScale = 1.15 },
-            make("Golden Hour", .summer200N) { $0.exposureEV = 0.3; $0.scan.whiteBalanceKelvin = 6000; $0.scan.saturation = 1.12 },
-            make("Overexposed Portrait", .studio160N) { $0.exposureEV = 1.0; $0.scan.contrast = 0.96 },
-            make("Bleached Street", .street400N) { $0.pushStops = 1; $0.silverRetention = 0.6; $0.scan.saturation = 0.9 },
+            make("Everyday C200", .fjColorC200) { _ in },
             // No light filter: tungsten film under daylight and street light keeps its cine-blue cast.
-            make("City Night", .ember640T) { $0.pushStops = 1; $0.halationScale = 1.2; $0.lightAdaptation = 0 },
-            make("Vivid Landscape", .vivant50R) { $0.exposureEV = -0.3 },
-            make("Archive", .archive64R) { $0.scan.whiteBalanceKelvin = 5900; $0.grainScale = 1.1 },
-            make("Cinema Flat", .cine250D) { $0.scan.contrast = 0.85; $0.scan.saturation = 0.75 },
+            make("City Night", .csCine800) { $0.lightAdaptation = 0 },
+            make("Golden Hour", .summer200N) { $0.exposureEV = 0.3; $0.scan.whiteBalanceKelvin = 6000; $0.scan.saturation = 1.12 },
+            make("Bleached Street", .street400N) { $0.pushStops = 1; $0.silverRetention = 0.6; $0.scan.saturation = 0.9 },
             make("Pushed Silver", .nocturneBW) { $0.pushStops = 2; $0.grainScale = 1.15 },
         ]
     }

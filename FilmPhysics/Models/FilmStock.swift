@@ -98,8 +98,9 @@ struct FastCrystals: Codable, Hashable, Sendable {
 
 /// Measured sharpness of a stock, replacing the generic values in `EmulsionOptics`.
 struct MeasuredOptics: Codable, Hashable, Sendable {
-    /// Scatter as an exponential line spread exp(−|x|/λ), λ in µm: MTF 1/(1 + (2πλf)²).
-    var scatterLength: Float
+    /// Scatter as an exponential line spread exp(−|x|/λ), λ in µm for the red, green and
+    /// blue record: MTF 1/(1 + (2πλf)²).
+    var scatterLength: SIMD3<Float>
     var inhibitorSpread: Float
     var own: Float
     var cross: Float
