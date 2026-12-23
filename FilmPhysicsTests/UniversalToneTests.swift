@@ -25,3 +25,33 @@ struct UniversalToneTests {
         #expect(FilmStock.universal100.layers[0].grainSheets > FilmStock.avenue400.layers[0].grainSheets)
     }
 }
+
+/// Film speed override: a faster emulsion of the same stock is grainier, same mean tone.
+struct FilmSpeedTests {
+    @Test func fasterSpeedIsGrainierWithSameTone() {
+        let stock = FilmStock.universal100
+        var p = DevelopmentParameters.defaults(for: stock, seed: 1)
+        let base = stock.layerModels(p)
+        p.filmISO = 800
+        let fast = stock.layerModels(p)
+        p.filmISO = 100
+        let same = stock.layerModels(p)
+        for i in 0..<3 {
+            #expect(fast[i].fluctuation > base[i].fluctuation)
+            #expect(fast[i].radiusMean > base[i].radiusMean)
+            #expect(same[i].cell == base[i].cell)
+        }
+        // The lab balances the print on mid-grey, so the tone stays where it was.
+        func midGrey(_ p: DevelopmentParameters) -> Float {
+            let u = ScanModel.uniforms(stock: stock, parameters: p)
+            var d = SIMD3<Float>(repeating: 0)
+            for m in stock.layerModels(p) { d[m.channel] = m.dMin + m.expectedDevelopedDensity(logE: 0) }
+            return simd_dot(ScanModel.scan(density: d, uniforms: u), SIMD3(0.2126, 0.7152, 0.0722))
+        }
+        var q = DevelopmentParameters.defaults(for: stock, seed: 1)
+        let m0 = midGrey(q)
+        q.filmISO = 800
+        #expect(abs(midGrey(q) - m0) < 0.01)
+        #expect(LookEditor.nominalISO(100 * pow(2, 2.0 / 3)) == 160)
+    }
+}

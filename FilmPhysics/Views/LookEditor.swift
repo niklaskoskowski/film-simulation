@@ -192,6 +192,12 @@ struct LookEditor: View {
                 }
             }
             section("Emulsion") {
+                SettingSlider(title: "Film speed", value: filmSpeedStops, range: -1...5, step: 1.0 / 3,
+                              origin: log2(Float(stock.iso) / 100),
+                              format: { v in
+                                  let iso = Int(Self.nominalISO(100 * pow(2, v)))
+                                  return iso == stock.iso ? "ISO \(iso) · native" : "ISO \(iso)"
+                              })
                 SettingSlider(title: "Grain amount", value: $params.grainAmount, range: 0...2.5, step: 0.05, origin: 1,
                               format: { $0 == 0 ? "Off" : String(format: "%.2f×", $0) })
                 SettingSlider(title: "Crystal size", value: $params.grainScale, range: 0.6...1.8, step: 0.05, origin: 1,
@@ -200,7 +206,7 @@ struct LookEditor: View {
                               format: { String(format: "%.2f×", $0) })
                 SettingSlider(title: "Size spread", value: $params.sizeSpread, range: 0.4...1.8, step: 0.05, origin: 1,
                               format: { String(format: "%.2f×", $0) })
-                Text("Amount: how visible the grain is. Size: bigger crystals, coarser grain. Softness: smeared vs. crisp dye clouds. Spread: even vs. clumpy.")
+                Text("Speed: a faster emulsion of the same film, coarser grain. Amount: how visible the grain is. Size: bigger crystals, coarser grain. Softness: smeared vs. crisp dye clouds. Spread: even vs. clumpy.")
                     .font(.system(size: 12)).foregroundStyle(Theme.label)
                 SettingSlider(title: "Halation", value: $params.halationScale, range: 0...2.5, step: 0.05, origin: 1,
                               format: { String(format: "%.2f×", $0) })
@@ -241,12 +247,29 @@ struct LookEditor: View {
                 params.grainAmount = keep.grainAmount
                 params.cloudSoftness = keep.cloudSoftness
                 params.sizeSpread = keep.sizeSpread
+                params.filmISO = keep.filmISO
                 params.halationScale = keep.halationScale
                 params.silverRetention = s.isMono || s.isReversal ? 0 : keep.silverRetention
                 params.lightAdaptation = keep.lightAdaptation
             }
             .presentationDetents([.large])
         }
+    }
+
+    /// Film speed as stops above ISO 100 (50 … 3200); the stock's own speed clears the override.
+    private var filmSpeedStops: Binding<Float> {
+        Binding(get: { log2((params.filmISO ?? Float(stock.iso)) / 100) },
+                set: { v in
+                    let iso = Self.nominalISO(100 * pow(2, v))
+                    params.filmISO = abs(iso - Float(stock.iso)) < 0.5 ? nil : iso
+                })
+    }
+
+    /// Nearest value of the standard third-stop ISO series.
+    nonisolated static func nominalISO(_ v: Float) -> Float {
+        let series: [Float] = [50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800,
+                               1000, 1250, 1600, 2000, 2500, 3200]
+        return series.min { abs(log2($0 / v)) < abs(log2($1 / v)) } ?? v
     }
 
     static func pushText(_ v: Float) -> String {

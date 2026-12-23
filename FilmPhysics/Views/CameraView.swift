@@ -224,27 +224,45 @@ struct CameraView: View {
         )
     }
 
-    /// Lens stops like the Camera app; the active one shows the live zoom.
+    /// Lens stops as 35 mm-equivalent focal lengths; the active one shows the live focal
+    /// length. Above them: which of the physical cameras is in use and how far it is cropped.
     private var lensBar: some View {
         let z = camera.readout.zoom
         let active = camera.lensStops.last { z >= $0 - 0.05 } ?? camera.lensStops.first ?? 1
-        return HStack(spacing: 6) {
-            ForEach(camera.lensStops, id: \.self) { stop in
-                let isActive = stop == active
-                Button { camera.selectLens(stop) } label: {
-                    Text(isActive ? Self.zoomText(z) : Self.zoomText(stop, short: true))
-                        .font(Theme.mono(11, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(isActive ? Color.black : Theme.text)
-                        .rotationEffect(.degrees(camera.uiRotation))
-                        .frame(minWidth: 38, minHeight: 28)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(isActive ? Theme.text : Color.black.opacity(0.55)))
-                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isActive ? Color.clear : Theme.stroke, lineWidth: 0.5))
+        return VStack(spacing: 6) {
+            if let lens = camera.activeLens {
+                let crop = lens.crop(atZoom: z)
+                TechLabel(lens.name + " · \(lens.megapixels) MP" + (crop > 1.04 ? String(format: " · crop %.1f×", crop) : ""),
+                          color: Theme.text)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color.black.opacity(0.55))
+                    .rotationEffect(.degrees(camera.uiRotation))
+            }
+            HStack(spacing: 6) {
+                ForEach(camera.lensStops, id: \.self) { stop in
+                    let isActive = stop == active
+                    Button { camera.selectLens(stop) } label: {
+                        Text(isActive ? focalText(z) + "mm" : focalText(stop))
+                            .font(Theme.mono(11, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(isActive ? Color.black : Theme.text)
+                            .rotationEffect(.degrees(camera.uiRotation))
+                            .frame(minWidth: 34, minHeight: 28)
+                            .padding(.horizontal, isActive ? 4 : 0)
+                            .background(RoundedRectangle(cornerRadius: 3).fill(isActive ? Theme.text : Color.black.opacity(0.55)))
+                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isActive ? Color.clear : Theme.stroke, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(focalText(stop)) millimetres")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Zoom \(Self.zoomText(stop))")
             }
         }
+    }
+
+    /// 35 mm-equivalent focal length for a finder zoom (falls back to "1×" style without lens data).
+    private func focalText(_ z: Float) -> String {
+        guard let lens = camera.lens(forZoom: z), lens.focal > 0 else { return Self.zoomText(z) }
+        return String(format: "%.0f", lens.focal(atZoom: z).rounded())
     }
 
     static func zoomText(_ z: Float, short: Bool = false) -> String {
@@ -316,21 +334,35 @@ struct CameraView: View {
 
     private var dialPanel: some View {
         HStack(alignment: .center, spacing: 12) {
-            Button { camera.manual.toggle() } label: {
-                VStack(spacing: 2) {
-                    Text(camera.manual ? "M" : "A")
-                        .rotationEffect(.degrees(camera.uiRotation))
-                        .font(Theme.mono(18, weight: .bold))
-                        .foregroundStyle(camera.manual ? Theme.accent : Theme.text)
-                    TechLabel("Mode")
+            VStack(spacing: 6) {
+                Button { camera.manual.toggle() } label: {
+                    VStack(spacing: 2) {
+                        Text(camera.manual ? "M" : "A")
+                            .rotationEffect(.degrees(camera.uiRotation))
+                            .font(Theme.mono(18, weight: .bold))
+                            .foregroundStyle(camera.manual ? Theme.accent : Theme.text)
+                        TechLabel("Mode")
+                    }
+                    .frame(width: 48, height: 52)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
                 }
-                .frame(width: 48, height: 52)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
+                .buttonStyle(.plain)
+                .accessibilityLabel(camera.manual ? "Manual exposure" : "Automatic exposure")
+                Button { camera.manualFocus.toggle() } label: {
+                    Text(camera.manualFocus ? "MF" : "AF")
+                        .font(Theme.mono(12, weight: .bold))
+                        .rotationEffect(.degrees(camera.uiRotation))
+                        .foregroundStyle(camera.manualFocus ? Theme.accent : Theme.text)
+                        .frame(width: 48, height: 30)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(!camera.manualFocusSupported && !camera.manualFocus)
+                .opacity(camera.manualFocusSupported || camera.manualFocus ? 1 : 0.35)
+                .accessibilityLabel(camera.manualFocus ? "Manual focus" : "Autofocus")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(camera.manual ? "Manual exposure" : "Automatic exposure")
-            if camera.manual {
-                VStack(spacing: 4) {
+            VStack(spacing: 12) {
+                if camera.manual {
                     TickDial(value: Binding(get: { log2(Double(camera.manualISO)) },
                                             set: { camera.manualISO = Float(pow(2, $0)); camera.applyManual() }),
                              range: log2(Double(max(camera.readout.minISO, 25)))...log2(Double(max(camera.readout.maxISO, 100))),
@@ -341,17 +373,28 @@ struct CameraView: View {
                              range: log2(max(camera.readout.minExposure, 1.0 / 16000))...log2(max(camera.readout.maxExposure, 1.0 / 30)),
                              step: 1.0 / 3, pointsPerStep: 9,
                              format: { formatShutter(pow(2, $0)) })
-                        .padding(.top, 12)
+                } else {
+                    TickDial(value: Binding(get: { Double(camera.bias) }, set: { camera.bias = Float($0) }),
+                             range: -3...3, step: 1.0 / 3, pointsPerStep: 15,
+                             format: { String(format: "%+.1f EV", $0) },
+                             tickLabel: { v in v == 0 ? "0" : String(format: "%+.0f", v) },
+                             showsValue: false)
                 }
-                .padding(.top, 12)
-            } else {
-                TickDial(value: Binding(get: { Double(camera.bias) }, set: { camera.bias = Float($0) }),
-                         range: -3...3, step: 1.0 / 3, pointsPerStep: 15,
-                         format: { String(format: "%+.1f EV", $0) },
-                         tickLabel: { v in v == 0 ? "0" : String(format: "%+.0f", v) },
-                         showsValue: false)
+                if camera.manualFocus {
+                    TickDial(value: Binding(get: { Double(camera.focusPosition) }, set: { camera.focusPosition = Float($0) }),
+                             range: 0...1, step: 0.02, pointsPerStep: 6, majorEvery: 5,
+                             format: { Self.focusText(Float($0)) })
+                }
             }
+            .padding(.top, camera.manual ? 12 : 0)
         }
+    }
+
+    /// Lens position as a distance hint: 0 = closest focus, 1 = infinity.
+    static func focusText(_ p: Float) -> String {
+        if p >= 0.98 { return "MF ∞" }
+        if p <= 0.02 { return "MF close" }
+        return String(format: "MF %.0f%%", p * 100)
     }
 
     // MARK: Bottom

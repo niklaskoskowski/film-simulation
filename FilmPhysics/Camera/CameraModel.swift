@@ -21,6 +21,22 @@ final class CameraModel {
             if manual { applyManual() } else { service.setAuto() }
         }
     }
+    /// Manual focus (MF): the lens stays at `focusPosition`; taps only meter.
+    var manualFocus = false {
+        didSet {
+            guard manualFocus != oldValue else { return }
+            if manualFocus {
+                focusPosition = readout.lensPosition
+                service.setManualFocus(focusPosition)
+                focusPoint = nil
+            } else {
+                service.setAutoFocus()
+            }
+        }
+    }
+    /// 0 = closest focus, 1 = farthest (≈ infinity).
+    var focusPosition: Float = 1 { didSet { if manualFocus { service.setManualFocus(focusPosition) } } }
+    var manualFocusSupported: Bool { service.manualFocusSupported }
     var manualISO: Float = 640
     var manualShutter: Double = 1.0 / 60
     var lastError: String?
@@ -124,19 +140,22 @@ final class CameraModel {
     func tap(devicePoint: CGPoint, layerPoint: CGPoint) {
         locked = false
         focusPoint = layerPoint
-        service.focus(at: devicePoint, lock: false)
+        service.focus(at: devicePoint, lock: false, meterOnly: manualFocus)
     }
 
     func longPress(devicePoint: CGPoint, layerPoint: CGPoint) {
         locked = true
         focusPoint = layerPoint
-        service.focus(at: devicePoint, lock: true)
+        service.focus(at: devicePoint, lock: true, meterOnly: manualFocus)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     // MARK: Zoom
 
     var lensStops: [Float] { service.lensStops }
+    /// The physical camera serving the current zoom (name, megapixels, focal length).
+    var activeLens: LensInfo? { service.lens(forZoom: readout.zoom) }
+    func lens(forZoom z: Float) -> LensInfo? { service.lens(forZoom: z) }
     private var pinchStart: Float?
 
     func selectLens(_ display: Float) {

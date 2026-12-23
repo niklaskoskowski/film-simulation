@@ -85,6 +85,9 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
     var cloudSoftness: Float = 1
     /// Width of the crystal size distribution: even vs. clumpy grain.
     var sizeSpread: Float = 1
+    /// Film speed of the emulsion (nil = the stock's own ISO). Another speed of the same
+    /// film: faster emulsions have bigger crystals and dye clouds and fewer of them.
+    var filmISO: Float?
     /// Deterministic seed for the crystal field.
     var seed: UInt32
     /// Push (+) / pull (−) processing in stops. The film is rated at ISO·2^push
@@ -116,6 +119,7 @@ struct DevelopmentParameters: Codable, Hashable, Sendable {
         grainAmount = try c.decodeIfPresent(Float.self, forKey: .grainAmount) ?? 1
         cloudSoftness = try c.decodeIfPresent(Float.self, forKey: .cloudSoftness) ?? 1
         sizeSpread = try c.decodeIfPresent(Float.self, forKey: .sizeSpread) ?? 1
+        filmISO = try c.decodeIfPresent(Float.self, forKey: .filmISO)
         seed = try c.decodeIfPresent(UInt32.self, forKey: .seed) ?? 1
         pushStops = try c.decodeIfPresent(Float.self, forKey: .pushStops) ?? 0
         silverRetention = try c.decodeIfPresent(Float.self, forKey: .silverRetention) ?? 0

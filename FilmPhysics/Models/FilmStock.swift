@@ -166,8 +166,24 @@ struct FilmStock: Codable, Identifiable, Hashable, Sendable {
     var isReversal: Bool { process == .reversal }
     var isMono: Bool { type == .blackAndWhite }
 
+    /// The stock's layers at another film speed: per stop faster the crystal grid and the
+    /// dye clouds grow (≈12 % / 14 %), the size distribution widens and fewer independent
+    /// crystal sheets fit the layer (×0.8). Curves and colour stay those of the stock.
+    func layersAtSpeed(_ iso: Float?) -> [EmulsionLayer] {
+        guard let iso, iso > 0, abs(iso - Float(self.iso)) > 0.5 else { return layers }
+        let stops = log2(iso / Float(self.iso))
+        return layers.map { l in
+            var l = l
+            l.cellMicrometers *= pow(1.12, stops)
+            l.cloudRadiusMicrometers *= pow(1.14, stops)
+            l.radiusSpread = max(0.1, l.radiusSpread + 0.02 * stops)
+            l.grainSheets = max(2, l.grainSheets * pow(0.8, stops))
+            return l
+        }
+    }
+
     func layerModels(_ p: DevelopmentParameters) -> [LayerModel] {
-        layers.prefix(3).map {
+        layersAtSpeed(p.filmISO).prefix(3).map {
             LayerModel(layer: $0, grainScale: p.grainScale, seed: p.seed, push: p.pushStops, reversal: isReversal,
                        grainAmount: p.grainAmount, cloudSoftness: p.cloudSoftness, sizeSpread: p.sizeSpread)
         }

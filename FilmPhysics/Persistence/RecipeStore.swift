@@ -23,6 +23,7 @@ struct FilmRecipe: Codable, Identifiable, Hashable, Sendable {
     var summary: String {
         let p = parameters
         var parts = [stock.name]
+        if let iso = p.filmISO { parts.append("ISO \(Int(iso))") }
         if p.pushStops != 0 { parts.append(String(format: p.pushStops > 0 ? "Push +%g" : "Pull %g", p.pushStops)) }
         if p.exposureEV != 0 { parts.append(String(format: "%+.1f EV", p.exposureEV)) }
         if p.silverRetention > 0 { parts.append("Bleach \(Int(p.silverRetention * 100))%") }

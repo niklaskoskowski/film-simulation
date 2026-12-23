@@ -22,6 +22,19 @@ struct CameraReadout: Sendable, Equatable {
     var zoom: Float = 1
 }
 
+/// A physical camera behind the lens stops: its 35 mm-equivalent focal length at its own stop.
+struct LensInfo: Sendable, Equatable {
+    var stop: Float
+    var focal: Float
+    var name: String
+    var megapixels: Int
+
+    /// Full-frame equivalent focal length when the finder shows `zoom` on this camera.
+    func focal(atZoom zoom: Float) -> Float { focal * zoom / max(stop, 0.01) }
+    /// Digital crop on this camera's sensor at `zoom` (1 = full sensor).
+    func crop(atZoom zoom: Float) -> Float { zoom / max(stop, 0.01) }
+}
+
 /// AVFoundation wrapper. All session work happens on `sessionQueue`.
 final class CameraService: NSObject, @unchecked Sendable {
     /// `busy`: the camera exists but could not be opened right now (in use, interrupted).
@@ -46,6 +59,34 @@ final class CameraService: NSObject, @unchecked Sendable {
     private var physicalStop: Float = 1
     /// A camera that was just switched to needs a moment before its RAW data is valid.
     private var lensSwitchedAt = Date.distantPast
+
+    /// The physical cameras of the current setup, sorted by stop.
+    private(set) var lenses: [LensInfo] = []
+
+    /// The camera that serves `zoom`: the longest one whose own stop is not beyond it.
+    func lens(forZoom zoom: Float) -> LensInfo? {
+        lenses.last { $0.stop <= zoom + 0.02 } ?? lenses.first
+    }
+
+    /// 35 mm-equivalent focal length from the horizontal field of view of a 4:3 sensor,
+    /// matched by the diagonal (43.3 mm), snapped to the value Apple quotes when close.
+    static func equivalentFocal(_ d: AVCaptureDevice) -> Float {
+        let h = d.activeFormat.videoFieldOfView * .pi / 180
+        guard h > 0.05 else { return 0 }
+        let raw = 17.3 / tan(h / 2)
+        let quoted: [Float] = [13, 24, 26, 28, 48, 52, 77, 100, 120]
+        if let k = quoted.min(by: { abs($0 - raw) < abs($1 - raw) }), abs(k - raw) / raw < 0.15 { return k }
+        return raw.rounded()
+    }
+
+    static func lensInfo(_ d: AVCaptureDevice, stop: Float) -> LensInfo {
+        let name: String = switch d.deviceType {
+        case .builtInUltraWideCamera: "Ultra Wide"
+        case .builtInTelephotoCamera: "Tele"
+        default: "Main"
+        }
+        return LensInfo(stop: stop, focal: equivalentFocal(d), name: name, megapixels: has48MP(d) ? 48 : 12)
+    }
 
     /// Any format of this camera delivers ≥ 40 MP stills (then the Camera app offers a 2× crop).
     static func has48MP(_ d: AVCaptureDevice) -> Bool {
@@ -183,6 +224,25 @@ final class CameraService: NSObject, @unchecked Sendable {
             let crop = teleStop * 2
             if crop / zoomMultiplier <= maxFactor { stops.append(crop) }
         }
+        // The physical cameras behind the virtual one, each at its own stop.
+        let uwStop = (Float(d.minAvailableVideoZoomFactor) * zoomMultiplier * 10).rounded() / 10
+        lenses = d.constituentDevices.compactMap { c -> LensInfo? in
+            switch c.deviceType {
+            case .builtInUltraWideCamera: Self.lensInfo(c, stop: uwStop)
+            case .builtInWideAngleCamera: Self.lensInfo(c, stop: 1)
+            case .builtInTelephotoCamera:
+                switchOvers.last.map { Self.lensInfo(c, stop: ($0 * zoomMultiplier * 10).rounded() / 10) }
+            default: nil
+            }
+        }.sorted { $0.stop < $1.stop }
+        if lenses.isEmpty { lenses = [Self.lensInfo(d, stop: 1)] }
+        // Classic street focal lengths from the 48 MP main sensor: 28 and 35 mm.
+        if let main = lenses.first(where: { $0.stop == 1 }), main.focal > 0, main.megapixels >= 48 {
+            for f: Float in [28, 35] {
+                let z = f / main.focal
+                if z > 1.05, z / zoomMultiplier <= maxFactor { stops.append((z * 1000).rounded() / 1000) }
+            }
+        }
         lensStops = Array(Set(stops)).filter { $0 / zoomMultiplier <= maxFactor + 0.01 }.sorted()
         #if DEBUG
         print("FilmPhysics lenses:", d.deviceType.rawValue, "constituents:", d.constituentDevices.map(\.deviceType.rawValue),
@@ -198,6 +258,7 @@ final class CameraService: NSObject, @unchecked Sendable {
         // Native lenses only: Bayer RAW is the sensor itself, so no digital crop stops.
         zoomMultiplier = physicalStop
         lensStops = Array(Set(physicalLenses.map(\.stop))).sorted()
+        lenses = physicalLenses.map { Self.lensInfo($0.device, stop: $0.stop) }.sorted { $0.stop < $1.stop }
         #if DEBUG
         print("FilmPhysics physical lenses:", physicalLenses.map { ($0.stop, $0.device.deviceType.rawValue) }, "stops:", lensStops)
         #endif
@@ -222,7 +283,13 @@ final class CameraService: NSObject, @unchecked Sendable {
             session.addInput(input)
         }
         session.commitConfiguration()
-        if let d = device { installSystemControls(device: d) }
+        if let d = device {
+            installSystemControls(device: d)
+            if (try? d.lockForConfiguration()) != nil {
+                applyManualFocus(d)
+                d.unlockForConfiguration()
+            }
+        }
     }
 
     /// Displayed zoom (1 = main lens). Ramps smoothly when `animated`.
@@ -293,9 +360,10 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
     }
 
-    func focus(at point: CGPoint, lock: Bool) {
+    /// Tap/long-press point. With `meterOnly` (manual focus) the focus stays where it was set.
+    func focus(at point: CGPoint, lock: Bool, meterOnly: Bool = false) {
         withDevice { d in
-            if d.isFocusPointOfInterestSupported {
+            if !meterOnly, d.isFocusPointOfInterestSupported {
                 d.focusPointOfInterest = point
                 d.focusMode = lock ? .autoFocus : (d.isFocusModeSupported(.continuousAutoFocus) ? .continuousAutoFocus : .autoFocus)
             }
@@ -306,7 +374,7 @@ final class CameraService: NSObject, @unchecked Sendable {
             if lock {
                 DispatchQueue.global().asyncAfter(deadline: .now() + 0.6) { [weak self] in
                     self?.withDevice { d in
-                        if d.isFocusModeSupported(.locked) { d.focusMode = .locked }
+                        if !meterOnly, d.isFocusModeSupported(.locked) { d.focusMode = .locked }
                         if d.exposureMode != .custom, d.isExposureModeSupported(.locked) { d.exposureMode = .locked }
                     }
                 }
@@ -316,9 +384,34 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Manual focus: 0 = closest, 1 = farthest the lens reaches.
+    var manualFocusSupported: Bool { device?.isLockingFocusWithCustomLensPositionSupported ?? false }
+
+    /// Kept so a lens switch (Bayer mode swaps the camera) keeps the manual focus.
+    private var manualFocusPosition: Float?
+
+    func setManualFocus(_ position: Float) {
+        withDevice { d in
+            self.manualFocusPosition = max(0, min(1, position))
+            self.applyManualFocus(d)
+        }
+    }
+
+    private func applyManualFocus(_ d: AVCaptureDevice) {
+        guard let p = manualFocusPosition, d.isLockingFocusWithCustomLensPositionSupported else { return }
+        d.setFocusModeLocked(lensPosition: p)
+    }
+
+    func setAutoFocus() {
+        withDevice { d in
+            self.manualFocusPosition = nil
+            if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
+        }
+    }
+
     func unlock() {
         withDevice { d in
-            if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
+            if self.manualFocusPosition == nil, d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
             if d.exposureMode != .custom { d.exposureMode = .continuousAutoExposure }
         }
     }
