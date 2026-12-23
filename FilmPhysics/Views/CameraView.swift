@@ -27,18 +27,12 @@ struct CameraView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            VStack(spacing: 0) {
-                topBar
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 8)
-                viewfinder
-                Spacer(minLength: 8)
-                dialPanel
-                    .padding(.horizontal, 14)
-                Spacer(minLength: 8)
-                bottomBar
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 8)
+            GeometryReader { geo in
+                if geo.size.width > geo.size.height {
+                    landscape
+                } else {
+                    portrait
+                }
             }
 
             if let toast {
@@ -62,6 +56,9 @@ struct CameraView: View {
                 try? FileManager.default.removeItem(at: caches.appendingPathComponent(f))
             }
             await camera.configure(rawMode: settings.rawMode)
+        }
+        .onChange(of: camera.availability) { _, a in
+            if a == .ready, let caps = camera.capabilities { settings.capabilities = caps }
         }
         .onChange(of: settings.rawMode) { _, mode in Task { await camera.configure(rawMode: mode) } }
         .onChange(of: route) { _, r in
@@ -97,6 +94,62 @@ struct CameraView: View {
         }
     }
 
+    private var portrait: some View {
+        VStack(spacing: 0) {
+            topBar
+                .padding(.horizontal, 14)
+                .padding(.bottom, 8)
+            viewfinder(aspect: 3.0 / 4.0)
+            Spacer(minLength: 8)
+            dialPanel
+                .padding(.horizontal, 14)
+            Spacer(minLength: 8)
+            bottomBar
+                .padding(.horizontal, 22)
+                .padding(.bottom, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// iPad held sideways: a 4:3 finder as large as it gets and a slim bar on the right with
+    /// everything stacked, the scales upright and the shutter at mid-height at the thumb.
+    private var landscape: some View {
+        HStack(spacing: 16) {
+            viewfinder(aspect: 4.0 / 3.0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: 14) {
+                filmButton
+                HStack(spacing: 12) {
+                    VStack(spacing: 14) { dials(vertical: true) }
+                        .frame(width: 88)
+                    ZStack {
+                        VStack(spacing: 10) {
+                            menuButton
+                            queueButton
+                            Spacer()
+                            importMenu
+                            lightTableButton
+                        }
+                        VStack(spacing: 10) {
+                            // Mirrors the space below, so the shutter stays exactly in the middle.
+                            VStack(spacing: 6) {
+                                modeButton
+                                focusButton
+                            }
+                            shutterButton
+                            Color.clear.frame(width: 48, height: 88)
+                        }
+                    }
+                    .frame(width: 80)
+                }
+            }
+            .frame(width: 180)
+            .padding(.top, 4)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+    }
+
     private func show(_ message: String) {
         withAnimation { toast = message }
         Task {
@@ -109,52 +162,64 @@ struct CameraView: View {
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 12) {
-            Button {
-                filmMenuOnRecipes = settings.activeRecipeID != nil
-                showFilmMenu = true
-            } label: {
-                HStack(spacing: 10) {
-                    Text(recipeSlot.map { "C\($0)" } ?? "STD")
-                        .font(Theme.mono(11, weight: .heavy))
-                        .foregroundStyle(Color.black)
-                        .frame(minWidth: 34, minHeight: 22)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(Theme.text))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text((look.recipeName ?? look.stock.name).uppercased())
-                            .font(Theme.display(17))
-                            .foregroundStyle(Theme.text)
-                            .lineLimit(1)
-                        TechLabel(look.recipeName == nil ? "\(look.stock.family) · ISO \(look.stock.iso)" : look.stock.name)
-                            .lineLimit(1)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Film simulation")
+            filmButton
             Spacer(minLength: 4)
-            Button { route = .queue } label: { ThermalGauge(level: queue.thermal, size: 40) }
-                .accessibilityLabel("Development queue")
-            Menu {
-                Button { route = .stats } label: { Label("Statistics", systemImage: "chart.bar") }
-                Button { route = .settings } label: { Label("Settings", systemImage: "gearshape") }
-                Toggle(isOn: Binding(get: { settings.showGrid }, set: { settings.showGrid = $0 })) {
-                    Label("Grid", systemImage: "grid")
-                }
-            } label: {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 16, weight: .medium))
-                    .frame(width: 40, height: 40)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
-                    .foregroundStyle(Theme.text)
-            }
+            queueButton
+            menuButton
         }
         .padding(.top, 4)
     }
 
+    private var filmButton: some View {
+        Button {
+            filmMenuOnRecipes = settings.activeRecipeID != nil
+            showFilmMenu = true
+        } label: {
+            HStack(spacing: 10) {
+                Text(recipeSlot.map { "C\($0)" } ?? "STD")
+                    .font(Theme.mono(11, weight: .heavy))
+                    .foregroundStyle(Color.black)
+                    .frame(minWidth: 34, minHeight: 22)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Theme.text))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text((look.recipeName ?? look.stock.name).uppercased())
+                        .font(Theme.display(17))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    TechLabel(look.recipeName == nil ? "\(look.stock.family) · ISO \(look.stock.iso)" : look.stock.name)
+                        .lineLimit(1)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Film simulation")
+    }
+
+    private var queueButton: some View {
+        Button { route = .queue } label: { ThermalGauge(level: queue.thermal, size: 40) }
+            .accessibilityLabel("Development queue")
+    }
+
+    private var menuButton: some View {
+        Menu {
+            Button { route = .stats } label: { Label("Statistics", systemImage: "chart.bar") }
+            Button { route = .settings } label: { Label("Settings", systemImage: "gearshape") }
+            Toggle(isOn: Binding(get: { settings.showGrid }, set: { settings.showGrid = $0 })) {
+                Label("Grid", systemImage: "grid")
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 40, height: 40)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
+                .foregroundStyle(Theme.text)
+        }
+    }
+
     // MARK: Viewfinder
 
-    private var viewfinder: some View {
+    private func viewfinder(aspect: CGFloat) -> some View {
         ZStack {
             switch camera.availability {
             case .ready:
@@ -215,7 +280,7 @@ struct CameraView: View {
                 evfReadout
             }
         }
-        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .aspectRatio(aspect, contentMode: .fit)
         .clipped()
         .simultaneousGesture(
             MagnifyGesture()
@@ -327,58 +392,69 @@ struct CameraView: View {
     private var dialPanel: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(spacing: 6) {
-                Button { camera.manual.toggle() } label: {
-                    VStack(spacing: 2) {
-                        Text(camera.manual ? "M" : "A")
-                            .rotationEffect(.degrees(camera.uiRotation))
-                            .font(Theme.mono(18, weight: .bold))
-                            .foregroundStyle(camera.manual ? Theme.accent : Theme.text)
-                        TechLabel("Mode")
-                    }
-                    .frame(width: 48, height: 52)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(camera.manual ? "Manual exposure" : "Automatic exposure")
-                Button { camera.manualFocus.toggle() } label: {
-                    Text(camera.manualFocus ? "MF" : "AF")
-                        .font(Theme.mono(12, weight: .bold))
-                        .rotationEffect(.degrees(camera.uiRotation))
-                        .foregroundStyle(camera.manualFocus ? Theme.accent : Theme.text)
-                        .frame(width: 48, height: 30)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .disabled(!camera.manualFocusSupported && !camera.manualFocus)
-                .opacity(camera.manualFocusSupported || camera.manualFocus ? 1 : 0.35)
-                .accessibilityLabel(camera.manualFocus ? "Manual focus" : "Autofocus")
+                modeButton
+                focusButton
             }
-            VStack(spacing: 12) {
-                if camera.manual {
-                    TickDial(value: Binding(get: { log2(Double(camera.manualISO)) },
-                                            set: { camera.manualISO = Float(pow(2, $0)); camera.applyManual() }),
-                             range: log2(Double(max(camera.readout.minISO, 25)))...log2(Double(max(camera.readout.maxISO, 100))),
-                             step: 1.0 / 3, pointsPerStep: 9,
-                             format: { "ISO " + formatISO(Float(pow(2, $0))) })
-                    TickDial(value: Binding(get: { log2(camera.manualShutter) },
-                                            set: { camera.manualShutter = pow(2, $0); camera.applyManual() }),
-                             range: log2(max(camera.readout.minExposure, 1.0 / 16000))...log2(max(camera.readout.maxExposure, 1.0 / 30)),
-                             step: 1.0 / 3, pointsPerStep: 9,
-                             format: { formatShutter(pow(2, $0)) })
-                } else {
-                    TickDial(value: Binding(get: { Double(camera.bias) }, set: { camera.bias = Float($0) }),
-                             range: -3...3, step: 1.0 / 3, pointsPerStep: 15,
-                             format: { String(format: "%+.1f EV", $0) },
-                             tickLabel: { v in v == 0 ? "0" : String(format: "%+.0f", v) },
-                             showsValue: false)
-                }
-                if camera.manualFocus {
-                    TickDial(value: Binding(get: { Double(camera.focusPosition) }, set: { camera.focusPosition = Float($0) }),
-                             range: 0...1, step: 0.02, pointsPerStep: 6, majorEvery: 5,
-                             format: { Self.focusText(Float($0)) })
-                }
+            VStack(spacing: 12) { dials(vertical: false) }
+                .padding(.top, camera.manual ? 12 : 0)
+        }
+    }
+
+    private var modeButton: some View {
+        Button { camera.manual.toggle() } label: {
+            VStack(spacing: 2) {
+                Text(camera.manual ? "M" : "A")
+                    .rotationEffect(.degrees(camera.uiRotation))
+                    .font(Theme.mono(18, weight: .bold))
+                    .foregroundStyle(camera.manual ? Theme.accent : Theme.text)
+                TechLabel("Mode")
             }
-            .padding(.top, camera.manual ? 12 : 0)
+            .frame(width: 48, height: 52)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(camera.manual ? "Manual exposure" : "Automatic exposure")
+    }
+
+    private var focusButton: some View {
+        Button { camera.manualFocus.toggle() } label: {
+            Text(camera.manualFocus ? "MF" : "AF")
+                .font(Theme.mono(12, weight: .bold))
+                .rotationEffect(.degrees(camera.uiRotation))
+                .foregroundStyle(camera.manualFocus ? Theme.accent : Theme.text)
+                .frame(width: 48, height: 30)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(!camera.manualFocusSupported && !camera.manualFocus)
+        .opacity(camera.manualFocusSupported || camera.manualFocus ? 1 : 0.35)
+        .accessibilityLabel(camera.manualFocus ? "Manual focus" : "Autofocus")
+    }
+
+    @ViewBuilder
+    private func dials(vertical: Bool) -> some View {
+        if camera.manual {
+            TickDial(value: Binding(get: { log2(Double(camera.manualISO)) },
+                                    set: { camera.manualISO = Float(pow(2, $0)); camera.applyManual() }),
+                     range: log2(Double(max(camera.readout.minISO, 25)))...log2(Double(max(camera.readout.maxISO, 100))),
+                     step: 1.0 / 3, pointsPerStep: 9,
+                     format: { "ISO " + formatISO(Float(pow(2, $0))) }, vertical: vertical)
+            TickDial(value: Binding(get: { log2(camera.manualShutter) },
+                                    set: { camera.manualShutter = pow(2, $0); camera.applyManual() }),
+                     range: log2(max(camera.readout.minExposure, 1.0 / 16000))...log2(max(camera.readout.maxExposure, 1.0 / 30)),
+                     step: 1.0 / 3, pointsPerStep: 9,
+                     format: { formatShutter(pow(2, $0)) }, vertical: vertical)
+        } else {
+            TickDial(value: Binding(get: { Double(camera.bias) }, set: { camera.bias = Float($0) }),
+                     range: -3...3, step: 1.0 / 3, pointsPerStep: 15,
+                     format: { String(format: "%+.1f EV", $0) },
+                     tickLabel: { v in v == 0 ? "0" : String(format: "%+.0f", v) },
+                     showsValue: false, vertical: vertical)
+        }
+        if camera.manualFocus {
+            TickDial(value: Binding(get: { Double(camera.focusPosition) }, set: { camera.focusPosition = Float($0) }),
+                     range: 0...1, step: 0.02, pointsPerStep: 6, majorEvery: 5,
+                     format: { Self.focusText(Float($0)) }, vertical: vertical)
         }
     }
 
@@ -393,41 +469,53 @@ struct CameraView: View {
 
     private var bottomBar: some View {
         HStack(alignment: .center) {
-            Button {
-                detailFrameID = nil
-                route = .lightTable
-            } label: {
-                LastFrameThumb().rotationEffect(.degrees(camera.uiRotation))
-            }
-            .accessibilityLabel("Light table")
+            lightTableButton
             Spacer()
-            Button(action: shoot) {
-                ZStack {
-                    Circle().strokeBorder(Theme.text, lineWidth: 2).frame(width: 78, height: 78)
-                    Circle()
-                        .fill(camera.isCapturing ? Theme.accent : Theme.text)
-                        .frame(width: 64, height: 64)
-                        .scaleEffect(camera.isCapturing ? 0.92 : 1)
-                }
-            }
-            .disabled(camera.availability != .ready)
-            .opacity(camera.availability == .ready ? 1 : 0.35)
-            .accessibilityLabel("Shutter")
+            shutterButton
             Spacer()
-            Menu {
-                Button { showPhotoPicker = true } label: { Label("From Photos", systemImage: "photo.on.rectangle") }
-                Button { showFileImporter = true } label: { Label("From Files (DNG, RAW, JPEG)", systemImage: "folder") }
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .light))
-                    TechLabel("Import")
-                }
-                .rotationEffect(.degrees(camera.uiRotation))
-                .frame(width: 58, height: 58)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
-                .foregroundStyle(Theme.text)
+            importMenu
+        }
+    }
+
+    private var lightTableButton: some View {
+        Button {
+            detailFrameID = nil
+            route = .lightTable
+        } label: {
+            LastFrameThumb().rotationEffect(.degrees(camera.uiRotation))
+        }
+        .accessibilityLabel("Light table")
+    }
+
+    private var shutterButton: some View {
+        Button(action: shoot) {
+            ZStack {
+                Circle().strokeBorder(Theme.text, lineWidth: 2).frame(width: 78, height: 78)
+                Circle()
+                    .fill(camera.isCapturing ? Theme.accent : Theme.text)
+                    .frame(width: 64, height: 64)
+                    .scaleEffect(camera.isCapturing ? 0.92 : 1)
             }
+        }
+        .disabled(camera.availability != .ready)
+        .opacity(camera.availability == .ready ? 1 : 0.35)
+        .accessibilityLabel("Shutter")
+    }
+
+    private var importMenu: some View {
+        Menu {
+            Button { showPhotoPicker = true } label: { Label("From Photos", systemImage: "photo.on.rectangle") }
+            Button { showFileImporter = true } label: { Label("From Files (DNG, RAW, JPEG)", systemImage: "folder") }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .light))
+                TechLabel("Import")
+            }
+            .rotationEffect(.degrees(camera.uiRotation))
+            .frame(width: 58, height: 58)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.stroke, lineWidth: 1))
+            .foregroundStyle(Theme.text)
         }
     }
 

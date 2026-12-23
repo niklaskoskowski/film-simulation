@@ -229,9 +229,64 @@ struct TickDial: View {
     var tickLabel: ((Double) -> String)? = nil
     var showsValue = true
 
+    /// Upright scale for the iPad's side bar: larger values at the top, fills its height.
+    var vertical = false
+
     @State private var dragStart: Double?
 
     var body: some View {
+        if vertical { verticalBody } else { horizontalBody }
+    }
+
+    private func move(by steps: Double) {
+        if dragStart == nil { dragStart = value }
+        let snapped = (((dragStart ?? value) + steps * step) / step).rounded() * step
+        let clamped = min(range.upperBound, max(range.lowerBound, snapped))
+        if clamped != value {
+            value = clamped
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+    }
+
+    private var verticalBody: some View {
+        Canvas { ctx, size in
+            let mid = size.height / 2
+            let steps = Int(((range.upperBound - range.lowerBound) / step).rounded())
+            for i in 0...steps {
+                let v = range.lowerBound + Double(i) * step
+                let y = mid - CGFloat((v - value) / step) * pointsPerStep
+                guard y > 0, y < size.height else { continue }
+                let major = i % majorEvery == 0
+                var p = Path()
+                p.move(to: CGPoint(x: 4, y: y))
+                p.addLine(to: CGPoint(x: major ? 18 : 11, y: y))
+                ctx.stroke(p, with: .color(major ? Theme.text : Theme.label.opacity(0.7)), lineWidth: major ? 1 : 0.6)
+                if major, let tickLabel {
+                    let near = abs(v - value) < step / 2
+                    ctx.draw(Text(tickLabel(v)).font(Theme.mono(11, weight: .semibold))
+                                .foregroundStyle(near ? Theme.text : Theme.label),
+                             at: CGPoint(x: 32, y: y), anchor: .leading)
+                }
+            }
+            var needle = Path()
+            needle.move(to: CGPoint(x: 0, y: mid))
+            needle.addLine(to: CGPoint(x: 26, y: mid))
+            ctx.stroke(needle, with: .color(Theme.amber), lineWidth: 2)
+            if showsValue {
+                ctx.draw(Text(format(value)).font(Theme.mono(11, weight: .bold)).foregroundStyle(Theme.text),
+                         at: CGPoint(x: 32, y: mid), anchor: .leading)
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { g in move(by: Double(g.translation.height / pointsPerStep)) }
+                .onEnded { _ in dragStart = nil }
+        )
+        .frame(maxHeight: .infinity)
+    }
+
+    private var horizontalBody: some View {
         GeometryReader { geo in
             let mid = geo.size.width / 2
             Canvas { ctx, size in
@@ -262,16 +317,7 @@ struct TickDial: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 1)
-                    .onChanged { g in
-                        if dragStart == nil { dragStart = value }
-                        let raw = (dragStart ?? value) - Double(g.translation.width / pointsPerStep) * step
-                        let snapped = (raw / step).rounded() * step
-                        let clamped = min(range.upperBound, max(range.lowerBound, snapped))
-                        if clamped != value {
-                            value = clamped
-                            UISelectionFeedbackGenerator().selectionChanged()
-                        }
-                    }
+                    .onChanged { g in move(by: -Double(g.translation.width / pointsPerStep)) }
                     .onEnded { _ in dragStart = nil }
             )
             .overlay(alignment: .top) {

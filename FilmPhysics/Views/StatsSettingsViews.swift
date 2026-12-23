@@ -92,8 +92,13 @@ struct SettingsView: View {
                         }
                     }
                     Section {
-                        Picker("RAW capture", selection: $settings.rawMode) {
-                            ForEach(RawCaptureMode.allCases) { Text($0.label).tag($0) }
+                        if let caps = settings.capabilities, caps.modes.count > 1 {
+                            Picker("RAW capture", selection: Binding(get: { caps.effective(settings.rawMode) },
+                                                                     set: { settings.rawMode = $0 })) {
+                                ForEach(caps.modes) { Text(caps.label($0)).tag($0) }
+                            }
+                        } else {
+                            LabeledContent("RAW capture", value: rawSummary)
                         }
                         Picker("Development resolution", selection: $settings.workingLongEdge) {
                             ForEach(AppSettings.resolutionOptions, id: \.self) { Text(AppSettings.resolutionLabel($0)).tag($0) }
@@ -101,7 +106,8 @@ struct SettingsView: View {
                     } header: {
                         Text("Capture & resolution")
                     } footer: {
-                        Text("ProRAW Max captures the full 48 MP sensor. Bayer RAW bypasses more of Apple's processing but is limited to the sensor's 12 MP binned readout. Full-sensor development keeps every captured pixel: the grain stays physically the same, each pixel just samples less film, and a 48 MP frame takes about four times as long as 12 MP.")
+                        Text((settings.capabilities.map { $0.explanation + " " } ?? "")
+                             + "Original size keeps every captured pixel: the grain stays physically the same, each pixel just samples less film.")
                     }
                     Section {
                         Toggle("Quick preview before full quality", isOn: $settings.previewFirst)
@@ -115,7 +121,7 @@ struct SettingsView: View {
                         Button("Delete developed files (keep originals)", role: .destructive) { confirmPurge = true }
                     }
                     Section("Privacy") {
-                        Text("Every photo stays on this iPhone. Development runs locally on the GPU. No account, no cloud, no analytics, no tracking, and your photos are never used to train AI. Developed files carry no location data.")
+                        Text("Every photo stays on this \(UIDevice.current.model). Development runs locally on the GPU. No account, no cloud, no analytics, no tracking, and your photos are never used to train AI. Developed files carry no location data.")
                             .font(.system(size: 13))
                     }
                     Section("How it works") {
@@ -134,6 +140,11 @@ struct SettingsView: View {
                 usage = store.storageBytes
             }
         }
+    }
+
+    private var rawSummary: String {
+        guard let caps = settings.capabilities else { return "Read when the camera starts" }
+        return caps.modes.first.map(caps.label) ?? "Not available · HEIF \(caps.standardMP) MP"
     }
 
     nonisolated private static func size(of root: URL) -> Int64 {

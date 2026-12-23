@@ -71,7 +71,7 @@ struct QueueView: View {
         VStack(spacing: 8) {
             Image(systemName: "checkmark").font(.system(size: 26, weight: .light)).foregroundStyle(Theme.text)
             TechLabel("Nothing to develop")
-            Text("Shoot or import a frame. It is developed here, on this iPhone.")
+            Text("Shoot or import a frame. It is developed here, on this \(UIDevice.current.model).")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.label)
                 .multilineTextAlignment(.center)
@@ -82,7 +82,7 @@ struct QueueView: View {
     }
 
     private var footer: some View {
-        Text("Development runs only on this device — no uploads. If you leave the app, development pauses and continues when you return. At a critical thermal state it waits until the iPhone cools down.")
+        Text("Development runs only on this device — no uploads. If you leave the app, development pauses and continues when you return. At a critical thermal state it waits until the \(UIDevice.current.model) cools down.")
             .font(.system(size: 12))
             .foregroundStyle(Theme.label)
             .padding(.top, 8)

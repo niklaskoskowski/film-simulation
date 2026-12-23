@@ -48,8 +48,10 @@ final class CameraModel {
     // system rotation lock on. 90 = portrait (AVFoundation's capture angle).
     private(set) var captureAngle: CGFloat = 90
     /// How far small controls turn to stay upright (degrees).
+    /// On iPad the whole interface rotates, so the controls must not turn again.
     var uiRotation: Double {
-        switch captureAngle {
+        if UIDevice.current.userInterfaceIdiom == .pad { return 0 }
+        return switch captureAngle {
         case 0: 90
         case 180: -90
         case 270: 180
@@ -163,7 +165,8 @@ final class CameraModel {
     }
 
     /// Bayer RAW: pinching steps between the native lenses instead of zooming digitally.
-    var nativeLensesOnly: Bool { configuredMode == .bayer }
+    var nativeLensesOnly: Bool { service.nativeLensesOnly }
+    var capabilities: CaptureCapabilities? { service.capabilities }
     private var pinchScale: CGFloat = 1
 
     func pinch(_ scale: CGFloat) {
@@ -263,5 +266,6 @@ struct CameraPreview: UIViewRepresentable {
     func updateUIView(_ v: PreviewView, context: Context) {
         v.onTap = onTap
         v.onLongPress = onLongPress
+        v.setNeedsLayout()   // a 180° turn keeps the bounds but needs a new preview angle
     }
 }

@@ -85,12 +85,23 @@ final class CameraService: NSObject, @unchecked Sendable {
         case .builtInTelephotoCamera: "Tele"
         default: "Main"
         }
-        return LensInfo(stop: stop, focal: equivalentFocal(d), name: name, megapixels: has48MP(d) ? 48 : 12)
+        let mp = largestStill(d).map { CaptureCapabilities.megapixels(Int($0.width), Int($0.height)) } ?? 0
+        return LensInfo(stop: stop, focal: equivalentFocal(d), name: name, megapixels: mp)
+    }
+
+    static func largestStill(_ d: AVCaptureDevice) -> CMVideoDimensions? {
+        d.formats.flatMap(\.supportedMaxPhotoDimensions).max { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }
+    }
+
+    /// The standard (binned) still: the largest one up to 13 MP.
+    static func standardStill(_ dims: [CMVideoDimensions]) -> CMVideoDimensions? {
+        let sorted = dims.sorted { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }
+        return sorted.last { Int($0.width) * Int($0.height) <= 13_000_000 } ?? sorted.first
     }
 
     /// Any format of this camera delivers ≥ 40 MP stills (then the Camera app offers a 2× crop).
     static func has48MP(_ d: AVCaptureDevice) -> Bool {
-        d.formats.contains { f in f.supportedMaxPhotoDimensions.contains { Int($0.width) * Int($0.height) >= 40_000_000 } }
+        largestStill(d).map { Int($0.width) * Int($0.height) >= 40_000_000 } ?? false
     }
 
     /// Physical back cameras with their zoom relative to the main camera, from the field of view.
@@ -124,9 +135,45 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
         return await withCheckedContinuation { c in
             sessionQueue.async {
-                c.resume(returning: self.configureSession(rawMode: rawMode))
+                c.resume(returning: self.configureForDevice(rawMode: rawMode))
             }
         }
+    }
+
+    /// What this device's camera delivers; nil until it was configured once.
+    private(set) var capabilities: CaptureCapabilities?
+    /// Native lenses only, no digital zoom: always the case when Bayer RAW is really in use.
+    var nativeLensesOnly: Bool { rawMode == .bayer }
+
+    /// Sets up the wanted mode, or what comes closest on this device. Without ProRAW the
+    /// session must run in real Bayer mode (one physical camera, zoom 1): Bayer RAW with
+    /// digital zoom makes capturePhoto throw.
+    private func configureForDevice(rawMode wanted: RawCaptureMode) -> (Availability, String) {
+        var result = configureSession(rawMode: wanted)
+        guard result.0 == .ready else { return result }
+        var proRAW = capabilities?.proRAW ?? photoOutput.isAppleProRAWSupported
+        if wanted == .bayer, capabilities == nil, !proRAW {
+            // A single camera may not report ProRAW: ask the normal setup once before saying no.
+            if configureSession(rawMode: .proRAW).0 == .ready { proRAW = photoOutput.isAppleProRAWSupported }
+            result = configureSession(rawMode: .bayer)
+            guard result.0 == .ready else { return result }
+        }
+        if wanted != .bayer, !proRAW {
+            result = configureSession(rawMode: .bayer)
+            // No RAW at all: back to the normal camera with all lenses, as HEIF.
+            if result.0 == .ready, rawFormat == nil { result = configureSession(rawMode: .proRAW) }
+            guard result.0 == .ready else { return result }
+        }
+        let types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera]
+        if let main = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .back).devices.first ?? device,
+           let big = Self.largestStill(main),
+           let std = Self.standardStill(main.formats.flatMap(\.supportedMaxPhotoDimensions).filter { Int($0.width) * Int($0.height) >= 7_000_000 }) {
+            // On ProRAW devices every physical back camera also delivers Bayer RAW.
+            capabilities = CaptureCapabilities(proRAW: proRAW, bayer: proRAW || (rawFormat != nil && !isProRAW),
+                                               maxWidth: Int(big.width), maxHeight: Int(big.height),
+                                               standardWidth: Int(std.width), standardHeight: Int(std.height))
+        }
+        return result
     }
 
     private func configureSession(rawMode: RawCaptureMode) -> (Availability, String) {
@@ -177,10 +224,10 @@ final class CameraService: NSObject, @unchecked Sendable {
         } else {
             photoOutput.isAppleProRAWEnabled = false
         }
-        // Largest still the sensor delivers (8064×6048 = 48 MP on the Pro main camera).
-        // Only ProRAW Max asks for it; Bayer RAW and ProRAW 12 MP use the binned 12 MP readout.
+        // Only ProRAW Max asks for the largest still the sensor delivers; Bayer RAW and
+        // standard ProRAW use the binned readout.
         let dims = device.activeFormat.supportedMaxPhotoDimensions.sorted { $0.width * $0.height < $1.width * $1.height }
-        if let target = rawMode == .proRAWMax ? dims.last : dims.first(where: { $0.width * $0.height >= 11_000_000 }) ?? dims.last {
+        if let target = rawMode == .proRAWMax ? dims.last : Self.standardStill(dims) {
             photoOutput.maxPhotoDimensions = target
         }
         let formats = photoOutput.availableRawPhotoPixelFormatTypes
@@ -198,8 +245,8 @@ final class CameraService: NSObject, @unchecked Sendable {
             label = "HEIF · NO RAW"
         } else {
             let md = photoOutput.maxPhotoDimensions
-            let mp = Int((Double(md.width) * Double(md.height) / 1_000_000).rounded())
-            label = isProRAW ? "PRORAW \(mp) MP" : "BAYER RAW \(min(mp, 12)) MP"
+            let mp = CaptureCapabilities.megapixels(Int(md.width), Int(md.height))
+            label = isProRAW ? "PRORAW \(mp) MP" : "BAYER RAW \(mp) MP"
         }
         return (.ready, label)
     }
@@ -215,8 +262,9 @@ final class CameraService: NSObject, @unchecked Sendable {
         let maxFactor = Float(min(d.maxAvailableVideoZoomFactor, 30))
         var stops = [Float(d.minAvailableVideoZoomFactor)] + switchOvers
         stops = stops.map { ($0 * zoomMultiplier * 10).rounded() / 10 }
-        // 2× from the centre of the 48 MP main sensor, as the Camera app offers it.
-        if !stops.contains(2), 2 / zoomMultiplier <= maxFactor { stops.append(2) }
+        // 2× from the centre of a 48 MP main sensor, as the Camera app offers it.
+        let main48 = Self.has48MP(d.constituentDevices.first { $0.deviceType == .builtInWideAngleCamera } ?? d)
+        if main48, !stops.contains(2), 2 / zoomMultiplier <= maxFactor { stops.append(2) }
         // A 48 MP telephoto also gets its centre crop (e.g. 4× → 8×), like the Camera app.
         if let tele = d.constituentDevices.first(where: { $0.deviceType == .builtInTelephotoCamera }),
            let teleStop = switchOvers.last.map({ ($0 * zoomMultiplier * 10).rounded() / 10 }),
@@ -237,7 +285,7 @@ final class CameraService: NSObject, @unchecked Sendable {
         }.sorted { $0.stop < $1.stop }
         if lenses.isEmpty { lenses = [Self.lensInfo(d, stop: 1)] }
         // Classic street focal lengths from the 48 MP main sensor: 28 and 35 mm.
-        if let main = lenses.first(where: { $0.stop == 1 }), main.focal > 0, main.megapixels >= 48 {
+        if let main = lenses.first(where: { $0.stop == 1 }), main.focal > 0, main48 {
             for f: Float in [28, 35] {
                 let z = f / main.focal
                 if z > 1.05, z / zoomMultiplier <= maxFactor { stops.append((z * 1000).rounded() / 1000) }
@@ -446,7 +494,7 @@ final class CameraService: NSObject, @unchecked Sendable {
         let dims = d.activeFormat.supportedMaxPhotoDimensions.sorted { $0.width * $0.height < $1.width * $1.height }
         let current = photoOutput.maxPhotoDimensions
         if !dims.contains(where: { $0.width == current.width && $0.height == current.height }) {
-            let wanted = rawMode == .proRAWMax ? dims.last : (dims.last { $0.width * $0.height <= 13_000_000 } ?? dims.first)
+            let wanted = rawMode == .proRAWMax ? dims.last : Self.standardStill(dims)
             if let wanted { photoOutput.maxPhotoDimensions = wanted }
         }
         let formats = photoOutput.availableRawPhotoPixelFormatTypes

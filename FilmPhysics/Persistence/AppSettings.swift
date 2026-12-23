@@ -7,13 +7,6 @@ enum RawCaptureMode: String, CaseIterable, Identifiable, Sendable {
     case proRAWMax
 
     var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .bayer: "Bayer RAW (DNG)"
-        case .proRAW: "Apple ProRAW 12 MP"
-        case .proRAWMax: "Apple ProRAW Max (48 MP)"
-        }
-    }
 }
 
 @MainActor
@@ -30,6 +23,13 @@ final class AppSettings {
     var workingLongEdge: Int { didSet { d.set(workingLongEdge, forKey: "workingLongEdgeV2") } }
     var previewFirst: Bool { didSet { d.set(previewFirst, forKey: "previewFirst") } }
     var rawMode: RawCaptureMode { didSet { d.set(rawMode.rawValue, forKey: "rawMode") } }
+    /// What this device's camera really delivers; nil until the camera ran once.
+    var capabilities: CaptureCapabilities? {
+        didSet {
+            guard capabilities != oldValue else { return }
+            d.set(capabilities.flatMap { try? JSONEncoder().encode($0) }, forKey: "captureCapabilities")
+        }
+    }
     var showGrid: Bool { didSet { d.set(showGrid, forKey: "showGrid") } }
     var pauseWhenHot: Bool { didSet { d.set(pauseWhenHot, forKey: "pauseWhenHot") } }
 
@@ -41,11 +41,14 @@ final class AppSettings {
 
     /// Long edge passed to the developer.
     var developLongEdge: Int { workingLongEdge == Self.fullResolution ? Self.maxTextureEdge : workingLongEdge }
-    /// Long edge assumed for time estimates (48 MP main camera when developing at full size).
-    var estimateLongEdge: Int { workingLongEdge == Self.fullResolution ? 8064 : workingLongEdge }
+    /// Long edge assumed for time estimates: this camera's own size when developing in full.
+    var estimateLongEdge: Int {
+        let camera = capabilities?.longEdge(rawMode) ?? 4032
+        return workingLongEdge == Self.fullResolution ? camera : min(camera, workingLongEdge)
+    }
 
     static func resolutionLabel(_ edge: Int) -> String {
-        edge == fullResolution ? "Full sensor (no downscaling)" : "\(edge) px long edge"
+        edge == fullResolution ? "Original size (no downscaling)" : "\(edge) px long edge"
     }
 
     init() {
@@ -64,6 +67,7 @@ final class AppSettings {
         workingLongEdge = d.object(forKey: "workingLongEdgeV2") as? Int ?? Self.fullResolution
         previewFirst = d.object(forKey: "previewFirst") as? Bool ?? true
         rawMode = RawCaptureMode(rawValue: d.string(forKey: "rawMode") ?? "") ?? .proRAWMax
+        capabilities = d.data(forKey: "captureCapabilities").flatMap { try? JSONDecoder().decode(CaptureCapabilities.self, from: $0) }
         showGrid = d.object(forKey: "showGrid") as? Bool ?? true
         pauseWhenHot = d.object(forKey: "pauseWhenHot") as? Bool ?? true
     }
